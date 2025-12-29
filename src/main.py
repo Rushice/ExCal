@@ -1,6 +1,8 @@
 import ExpenseTracker
 import argparse
 
+from InteractiveMode import interactive_mode
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -15,6 +17,10 @@ Examples:
   %(prog)s summary -p month                      # Monthly summary
   %(prog)s delete 5                              # Delete expense by ID
         """,
+    )
+
+    parser.add_argument(
+        "-i", "--interactive", action="store_true", help="Run in interactive mode"
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
@@ -34,13 +40,21 @@ Examples:
 
     tracker = ExpenseTracker.ExpenseTracker()
 
-    match args.command:
-        case "add":
-            tracker.add_expense(args.amount, args.category, args.description, args.date)
-        case "delete":
-            tracker.delete_expense(args.id)
-        case "view":
-            tracker.view_all_expenses()
+    if args.interactive:
+        interactive_mode(tracker)
+
+    else:
+        match args.command:
+            case "add":
+                tracker.add_expense(
+                    args.amount, args.category, args.description, args.date
+                )
+            case "delete":
+                tracker.delete_expense(args.id)
+            case "view":
+                tracker.view_all_expenses()
+            case _:
+                parser.print_help()
 
 
 if __name__ == "__main__":

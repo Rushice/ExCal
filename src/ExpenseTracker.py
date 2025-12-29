@@ -40,8 +40,9 @@ class ExpenseTracker:
             print("Error: Amount must be greater than 0")
             return
 
+        expense_id = 1 if len(self.expenses) == 0 else self.expenses[-1]["id"] + 1
         expense = {
-            "id": self.expenses[len(self.expenses) - 1]["id"] + 1,
+            "id": expense_id,
             "amount": round(amount, 2),
             "date": date,
             "category": category,
@@ -78,6 +79,12 @@ class ExpenseTracker:
         total = sum(e["amount"] for e in self.expenses)
         print("-" * 80)
         print(f"Total Expenses: ${total:,.2f}")
+
+    def print_expense_line(self, id: int) -> None:
+        for expense in self.expenses[:]:
+            if expense["id"] == id:
+                self._print_expense_line(expense)
+                break
 
     def _print_expense(self, expense: Dict) -> None:
         """Print a single expense in detail"""
