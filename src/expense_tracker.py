@@ -3,10 +3,11 @@ import json
 import os
 from datetime import datetime
 from typing import Dict, List, Optional
+from datetime_parser import parse_datetime
 
 
 class ExpenseTracker:
-    def __init__(self, data_file: str = "ExpensesData.json"):
+    def __init__(self, data_file: str = "expense-data/ExpensesData.json"):
         self.data_file = data_file
         self.expenses = self.load_expenses()
 
@@ -29,18 +30,18 @@ class ExpenseTracker:
     ) -> None:
         if date is None:
             date = datetime.now().strftime("%Y-%m-%d")
-
-        try:
-            datetime.strptime(date, "%Y-%m-%d")
-        except ValueError:
-            print("Error: invalid date format. use YYYY-MM-DD")
-            return
+        else:
+            try:
+                date = parse_datetime(date).strftime("%Y-%m-%d")
+            except ValueError:
+                print("Error: invalid date format. use YYYY-MM-DD")
+                return
 
         if amount <= 0:
             print("Error: Amount must be greater than 0")
             return
 
-        expense_id = 1 if len(self.expenses) == 0 else self.expenses[-1]["id"] + 1
+        expense_id = 0 if not self.expenses else self.expenses[-1]["id"] + 1
         expense = {
             "id": expense_id,
             "amount": round(amount, 2),

@@ -1,4 +1,11 @@
-import ExpenseTracker
+from expense_tracker import ExpenseTracker
+import gnureadline as readline
+
+
+def completer(text, state):
+    options = ["add", "delete", "view", "exit"]
+    matches = [opt for opt in options if opt.startswith(text)]
+    return matches[state] if state < len(matches) else None
 
 
 def interactive_mode(tracker: ExpenseTracker):
@@ -6,6 +13,9 @@ def interactive_mode(tracker: ExpenseTracker):
     print("\n" + "=" * 60)
     print("         EXPENSE TRACKER - Interactive Mode")
     print("=" * 60)
+
+    readline.set_completer(completer)
+    readline.parse_and_bind("tab: complete")
 
     while True:
         print("\n" + "-" * 60)
@@ -22,11 +32,11 @@ def interactive_mode(tracker: ExpenseTracker):
         # print("0. Exit")
         print("-" * 60)
 
-        choice = input("\nEnter your choice: ").strip()
-
         try:
+            choice = input("\nEnter your choice: ").strip()
+
             match choice:
-                case "1":
+                case "1" | "add":
                     amount = float(input("Enter amount: $"))
                     category = input("Enter category: ").strip()
                     description = input("Enter description: ").strip()
@@ -36,7 +46,7 @@ def interactive_mode(tracker: ExpenseTracker):
                     date = date_input if date_input else None
                     tracker.add_expense(amount, category, description, date)
 
-                case "2":
+                case "2" | "delete":
                     expense_id = int(input("Enter expense ID to  delete: "))
                     print("Selected Expense")
                     tracker.print_expense_line(expense_id)
@@ -46,10 +56,10 @@ def interactive_mode(tracker: ExpenseTracker):
                     if confirm.lower() == "y":
                         tracker.delete_expense(expense_id)
 
-                case "3":
+                case "3" | "view":
                     tracker.view_all_expenses()
 
-                case "0":
+                case "0" | "exit":
                     print("\nExiting.,..")
                     break
 
