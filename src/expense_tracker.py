@@ -3,27 +3,53 @@ import json
 import os
 from datetime import datetime
 from typing import Dict, List, Optional
+from config import Config
 from datetime_parser import parse_datetime
 
 
 class ExpenseTracker:
-    def __init__(self, data_file: str = "expense-data/ExpensesData.json"):
-        self.data_file = data_file
-        self.expenses = self.load_expenses()
+    def __init__(self , config: Config):
+        self.data_folder = config.data_folder
+        self.categories = config.categories
+        self.expenses_map: Dict[str, list] = {}
 
-    def load_expenses(self) -> List[Dict]:
-        if os.path.exists(self.data_file):
+    def get_expenses(self, targetDate: Optional[str] = None) -> List[Dict]:
+        if targetDate is None:
+            date = datetime.now().strftime("%Y-%m")
+        else:
             try:
-                with open(self.data_file, "r") as f:
+                date = parse_datetime(date).strftime("%Y-%m")
+            except ValueError:
+                print("Error: invalid date format.")
+                return
+            
+        if not self.expenses_map.get(date):
+            self.expenses_map[date] = self.load_expenses(targetDate)
+        
+        return self.expenses_map[date]
+
+    def load_expenses(self, targetDate: str) -> List[Dict]:
+        date_str = parse_datetime(targetDate).strftime("%Y-%m")
+        path = os.path.join(self.data_folder, date_str)
+        if os.path.exists(path):
+            try:
+                with open(path, "r") as f:
                     return json.load(f)
             except json.JSONDecodeError:
-                print(f"Warning: Could not find {self.data_file}. Starting Fresh")
+                print(f"Warning: Could not find {path}. Starting Fresh")
                 return []
         return []
 
-    def save_expenses(self) -> None:
-        with open(self.data_file, "w") as f:
-            json.dump(self.expenses, f, indent=2)
+    def save_expenses(self, targetDate: str) -> None:
+        date_str = parse_datetime(targetDate).strftime("%Y-%m")
+        path = os.path.join(self.data_folder, date_str)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+
+        expenses = self.get_expenses(targetDate)
+
+        with open(path, "w") as f:
+            json.dump(expenses, f, indent=2)
+
 
     def add_expense(
         self, amount: float, category: str, description: str, date: Optional[str] = None
@@ -40,8 +66,9 @@ class ExpenseTracker:
         if amount <= 0:
             print("Error: Amount must be greater than 0")
             return
-
-        expense_id = 0 if not self.expenses else self.expenses[-1]["id"] + 1
+        
+        expenses = self.get_expenses(date)
+        expense_id = 0 if not expenses else expenses[-1]["id"] + 1
         expense = {
             "id": expense_id,
             "amount": round(amount, 2),
@@ -50,22 +77,27 @@ class ExpenseTracker:
             "description": description,
         }
 
-        self.expenses.append(expense)
-        self.save_expenses()
+        expenses.append(expense)
+        self.save_expenses(date)
         print(f"\n✓ Expense added successfully! (ID: {expense['id']})")
 
-    def delete_expense(self, expense_id: int) -> None:
-        for expense in self.expenses[:]:
+    def delete_expense(self, expense_id: int, date: Optional[str] = None) -> None:
+        
+        expenses = self.get_expenses(date)
+        for expense in expenses[:]:
             if expense["id"] == expense_id:
-                self.expenses.remove(expense)
+                expenses.remove(expense)
                 print("✓ Expense deleted successfully!")
                 break
 
-        self.save_expenses()
+        self.save_expenses(date)
 
-    def view_all_expenses(self) -> None:
+    def view_all_expenses(self, date: Optional[str] = None) -> None:
+        
+        expenses = self.get_expenses(date)
+
         """Display all expenses"""
-        if not self.expenses:
+        if not expenses:
             print("\nNo expenses recorded yet.")
             return
 
@@ -74,15 +106,18 @@ class ExpenseTracker:
         )
         print("-" * 80)
 
-        for expense in self.expenses:
+        for expense in expenses:
             self._print_expense_line(expense)
 
-        total = sum(e["amount"] for e in self.expenses)
+        total = sum(e["amount"] for e in expenses)
         print("-" * 80)
         print(f"Total Expenses: ${total:,.2f}")
 
-    def print_expense_line(self, id: int) -> None:
-        for expense in self.expenses[:]:
+    def print_expense_line(self, id: int, date: Optional[str] = None) -> None:
+
+        expenses = self.get_expenses(date)
+
+        for expense in expenses[:]:
             if expense["id"] == id:
                 self._print_expense_line(expense)
                 break

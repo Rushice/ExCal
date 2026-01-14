@@ -1,6 +1,5 @@
 from expense_tracker import ExpenseTracker
-import gnureadline as readline
-
+import readline
 
 def completer(text, state):
     options = ["add", "delete", "view", "exit"]
