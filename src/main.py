@@ -1,5 +1,6 @@
 import argparse
 
+from config import Config
 from expense_tracker import ExpenseTracker
 from interactive_mode import interactive_mode
 
@@ -38,7 +39,8 @@ Examples:
 
     args = parser.parse_args()
 
-    tracker = ExpenseTracker()
+    config = Config()
+    tracker = ExpenseTracker(config)
 
     if args.interactive:
         interactive_mode(tracker)

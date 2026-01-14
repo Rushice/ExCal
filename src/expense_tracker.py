@@ -8,40 +8,40 @@ from datetime_parser import parse_datetime
 
 
 class ExpenseTracker:
-    def __init__(self , config: Config):
+    def __init__(self, config: Config):
         self.data_folder = config.data_folder
         self.categories = config.categories
         self.expenses_map: Dict[str, list] = {}
 
-    def get_expenses(self, targetDate: Optional[str] = None) -> List[Dict]:
-        if targetDate is None:
-            date = datetime.now().strftime("%Y-%m")
-        else:
-            try:
-                date = parse_datetime(date).strftime("%Y-%m")
-            except ValueError:
-                print("Error: invalid date format.")
-                return
-            
-        if not self.expenses_map.get(date):
-            self.expenses_map[date] = self.load_expenses(targetDate)
-        
-        return self.expenses_map[date]
+    def get_expenses(self, targetDate: datetime) -> List[Dict]:
+        dateStr = targetDate.strftime("%Y-%m")
 
-    def load_expenses(self, targetDate: str) -> List[Dict]:
-        date_str = parse_datetime(targetDate).strftime("%Y-%m")
+        if dateStr not in self.expenses_map:
+            self.expenses_map[dateStr] = self.load_expenses(dateStr)
+
+        return self.expenses_map[dateStr]
+
+    def load_expenses(self, date_str: str) -> List[Dict]:
         path = os.path.join(self.data_folder, date_str)
-        if os.path.exists(path):
-            try:
-                with open(path, "r") as f:
-                    return json.load(f)
-            except json.JSONDecodeError:
-                print(f"Warning: Could not find {path}. Starting Fresh")
-                return []
-        return []
 
-    def save_expenses(self, targetDate: str) -> None:
-        date_str = parse_datetime(targetDate).strftime("%Y-%m")
+        if not os.path.exists(self.data_folder):
+            raise Exception(
+                f"Error: Expense data folder {self.data_folder} does not exist"
+            )
+
+        if not os.path.exists(path):
+            print(f"Warning: Could not find {path}. Starting Fresh")
+            return []
+
+        try:
+            with open(path, "r") as f:
+                return json.load(f)
+        except json.JSONDecodeError:
+            print(f"Warning: Invalid JSON in {path}. Starting Fresh")
+            return []
+
+    def save_expenses(self, targetDate: datetime) -> None:
+        date_str = targetDate.strftime("%Y-%m")
         path = os.path.join(self.data_folder, date_str)
         os.makedirs(os.path.dirname(path), exist_ok=True)
 
@@ -50,24 +50,20 @@ class ExpenseTracker:
         with open(path, "w") as f:
             json.dump(expenses, f, indent=2)
 
-
     def add_expense(
         self, amount: float, category: str, description: str, date: Optional[str] = None
     ) -> None:
-        if date is None:
-            date = datetime.now().strftime("%Y-%m-%d")
-        else:
-            try:
-                date = parse_datetime(date).strftime("%Y-%m-%d")
-            except ValueError:
-                print("Error: invalid date format. use YYYY-MM-DD")
-                return
-
+        dt = self._validate_date(date)
+        date = dt.strftime("%Y-%m-%d")
         if amount <= 0:
             print("Error: Amount must be greater than 0")
             return
-        
-        expenses = self.get_expenses(date)
+
+        expenses = self.get_expenses(dt)
+        if expenses is None:
+            print("Error: EXpenses could not be retrived, expense is not added")
+            return
+
         expense_id = 0 if not expenses else expenses[-1]["id"] + 1
         expense = {
             "id": expense_id,
@@ -78,23 +74,27 @@ class ExpenseTracker:
         }
 
         expenses.append(expense)
-        self.save_expenses(date)
+        self.save_expenses(dt)
         print(f"\n✓ Expense added successfully! (ID: {expense['id']})")
 
     def delete_expense(self, expense_id: int, date: Optional[str] = None) -> None:
-        
-        expenses = self.get_expenses(date)
+        dt = self._validate_date(date)
+        expenses = self.get_expenses(dt)
+        if expenses is None:
+            print("Error: Expenses is None, fail to delete expense")
+            return
+
         for expense in expenses[:]:
             if expense["id"] == expense_id:
                 expenses.remove(expense)
                 print("✓ Expense deleted successfully!")
                 break
 
-        self.save_expenses(date)
+        self.save_expenses(dt)
 
     def view_all_expenses(self, date: Optional[str] = None) -> None:
-        
-        expenses = self.get_expenses(date)
+        dt = self._validate_date(date)
+        expenses = self.get_expenses(dt)
 
         """Display all expenses"""
         if not expenses:
@@ -114,8 +114,11 @@ class ExpenseTracker:
         print(f"Total Expenses: ${total:,.2f}")
 
     def print_expense_line(self, id: int, date: Optional[str] = None) -> None:
-
-        expenses = self.get_expenses(date)
+        dt = self._validate_date(date)
+        expenses = self.get_expenses(dt)
+        if expenses is None:
+            print("Error: Expenses cannot be retrived")
+            return
 
         for expense in expenses[:]:
             if expense["id"] == id:
@@ -136,3 +139,12 @@ class ExpenseTracker:
             f"{expense['id']:<5} {expense['date']:<12} {expense['category']:<20} "
             f"${expense['amount']:<9,.2f} {expense['description']}"
         )
+
+    def _validate_date(self, date: Optional[str]) -> datetime:
+        if date is None:
+            return datetime.now()
+        try:
+            dt = parse_datetime(date)
+        except ValueError:
+            raise Exception("Error: invalid date format. use YYYY-MM-DD")
+        return dt
