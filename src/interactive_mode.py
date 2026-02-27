@@ -1,12 +1,41 @@
 from expense_tracker import ExpenseTracker
-import readline
+try:
+    import readline
+except ImportError:
+    try:
+        import pyreadline3 as readline
+    except ImportError:
+        readline = None
+        print("Warning: readline not available, no tab completion.")
 
+from enum import Enum
+
+# ── shared state ──────────────────────────────────────────────────────────────
+class State(Enum):
+    NONE = 0
+    COMMAND = 1
+    CATEGORY = 2
+
+class AppState():
+    def __init__(self):
+        self.state = State.COMMAND
+        self.options = []
+    
+    def updateState(self, state, options):
+        self.state = state
+        self.options = options
+
+currState = AppState() 
+# ── completer ─────────────────────────────────────────────────────────────────
 def completer(text, state):
-    options = ["add", "delete", "view", "exit"]
-    matches = [opt for opt in options if opt.startswith(text)]
+    options = currState.options
+    matches = [opt for opt in options if opt.lower().startswith(text.lower())]
     return matches[state] if state < len(matches) else None
 
+# ── commands ──────────────────────────────────────────────────────────────────
+# (TODO - move all command code here instead of being in the loop)
 
+# ── main loop ─────────────────────────────────────────────────────────────────
 def interactive_mode(tracker: ExpenseTracker):
     """Run the application in interactive mode"""
     print("\n" + "=" * 60)
@@ -15,6 +44,9 @@ def interactive_mode(tracker: ExpenseTracker):
 
     readline.set_completer(completer)
     readline.parse_and_bind("tab: complete")
+    
+    COMMANDS = ["add", "delete", "view", "exit"]
+    CATEGORIES = tracker.categories
 
     while True:
         print("\n" + "-" * 60)
@@ -32,12 +64,16 @@ def interactive_mode(tracker: ExpenseTracker):
         print("-" * 60)
 
         try:
+            currState.updateState(State.COMMAND, COMMANDS)
             choice = input("\nEnter your choice: ").strip()
-
+            currState.updateState(State.NONE, [])
+            
             match choice:
                 case "1" | "add":
                     amount = float(input("Enter amount: $"))
+                    currState.updateState(State.CATEGORY, CATEGORIES)
                     category = input("Enter category: ").strip()
+                    currState.updateState(State.NONE, [])
                     description = input("Enter description: ").strip()
                     date_input = input(
                         "Enter date (YYYY-MM-DD), defaults to current date: "
