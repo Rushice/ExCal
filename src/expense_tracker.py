@@ -41,9 +41,7 @@ class ExpenseTracker:
         date_str = targetDate.strftime("%Y-%m")
         path = os.path.join(self.data_folder, date_str)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-
         expensesJSON = [e.to_dict() for e in self.get_expenses(targetDate)]
-        print(expensesJSON)
 
         try:
             with open(path, "w") as f:

@@ -30,7 +30,10 @@ class Config:
             self._categories = config_data.get("categories", [])
 
             if not os.path.exists(self.data_folder):
-                raise FileNotFoundError(f"Path does not exist {self._data_folder}")
+                print(
+                    f"Warning: data folder does not exist {self._data_folder}, creating data folder"
+                )
+                os.mkdir(self.data_folder)
 
         except FileNotFoundError:
             raise FileNotFoundError(f"Configuration file not found: {self.config_path}")
