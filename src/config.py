@@ -29,7 +29,7 @@ class Config:
             self._data_folder = config_data.get("dataFolder")
             self._categories = config_data.get("categories", [])
 
-            if not os.path.exists:
+            if not os.path.exists(self.data_folder):
                 raise FileNotFoundError(f"Path does not exist {self._data_folder}")
 
         except FileNotFoundError:
