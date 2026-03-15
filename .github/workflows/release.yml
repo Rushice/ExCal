@@ -25,7 +25,7 @@ jobs:
         run: uv sync
 
       - name: Build executable
-        run: uv run pyinstaller --onefile project_name.py
+        run: uv run pyinstaller --onefile src/main.py
 
       - name: Upload binary to release
         uses: softprops/action-gh-release@v2
