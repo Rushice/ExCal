@@ -1,0 +1,13 @@
+dataFolder = "expense-data"
+
+categories = [
+  "Food & Dining",
+  "Transportation",
+  "Shopping",
+  "Entertainment",
+  "Bills & Utilities",
+  "Healthcare",
+  "Education",
+  "Travel",
+  "Other"
+]
