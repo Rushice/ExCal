@@ -12,7 +12,9 @@ class ExpenseTracker:
     def __init__(self, config: Config):
         self.data_folder = config.data_folder
         self.categories = config.categories
+        # Expenses map is a Dict mapping the Expense Date to the list of expenses
         self.expenses_map: Dict[str, list] = {}
+        self.salary_map: Dict[str, Optional[float]] = {}
 
     def load_expenses(self, date_str: str) -> List[Expense]:
         path = os.path.join(self.data_folder, date_str)
@@ -24,7 +26,10 @@ class ExpenseTracker:
             return []
         try:
             with open(path, "r") as f:
-                expenseList = [Expense.from_dict(e) for e in json.load(f)]
+                data = json.load(f)
+                self.salary_map[date_str] = data.get("salary", 0)
+                expenses = data.get("expenses", [])
+                expenseList = [Expense.from_dict(e) for e in expenses]
                 self.expenses_map[date_str] = expenseList
                 return expenseList
         except json.JSONDecodeError:
@@ -45,7 +50,7 @@ class ExpenseTracker:
 
         try:
             with open(path, "w") as f:
-                json.dump(expensesJSON, f, indent=2)
+                json.dump({"salary": self.salary_map.get(date_str, 0), "expenses": expensesJSON}, f, indent=2)
         except Exception as e:
             print(f"Failed to save expenses: {expensesJSON}")
             print(f"Error: {e}")
@@ -53,7 +58,7 @@ class ExpenseTracker:
     def add_expense(
         self,
         amount: float,
-        category_index: int,
+        category: str,
         description: str,
         date: Optional[str] = None,
     ) -> None:
@@ -63,8 +68,16 @@ class ExpenseTracker:
             print("Error: Amount must be greater than 0")
             return
 
-        if category_index >= len(self.categories) or category_index < 0:
-            print(f"Error: Category index {category_index} does not exist")
+        # Validate category exists
+        categoryObj = None
+        for c in self.categories:
+            if c.name == category:
+                categoryObj = c
+                break
+
+        if categoryObj is None:
+            print(f"Error: Category {category} does not exist")
+            return
 
         expenses = self.get_expenses(dt)
         if expenses is None:
@@ -75,7 +88,7 @@ class ExpenseTracker:
         expense = Expense(
             expense_id,
             round(amount, 2),
-            self.categories[category_index],
+            categoryObj.name,
             description,
             date,
         )
@@ -120,6 +133,28 @@ class ExpenseTracker:
         print("-" * 80)
         print(f"Total Expenses: ${total:,.2f}")
 
+    def list_categories(self) -> None:
+        for c in self.categories:
+            print(c)
+
+    def set_salary(self, amount: float, date: Optional[str] = None) -> None:
+        dt = self._validate_date(date)
+        date_str = dt.strftime("%Y-%m")
+        if amount < 0:
+            print("Error: Salary cannot be negative")
+            return
+        self.get_expenses(dt)  # Ensure expenses are loaded for the month
+        old_salary = self.salary_map.get(date_str, 0)
+        self.salary_map[date_str] = round(amount, 2)
+        self.save_expenses(dt)
+        print(f"✓ Salary set from {old_salary:,.2f} to ${amount:,.2f} for {date_str}")
+
+    def get_salary(self, date: Optional[str] = None) -> Optional[float]:
+        dt = self._validate_date(date)
+        date_str = dt.strftime("%Y-%m")
+        self.get_expenses(dt)  # Ensure expenses are loaded for the month
+        return self.salary_map.get(date_str, 0)
+
     def print_expense_line(self, id: int, date: Optional[str] = None) -> None:
         dt = self._validate_date(date)
         expenses = self.get_expenses(dt)
@@ -131,10 +166,6 @@ class ExpenseTracker:
             if expense.index == id:
                 self._print_expense_line(expense)
                 break
-
-    def list_categories(self) -> None:
-        for i in range(0, len(self.categories)):
-            print(f"{i}. {self.categories[i]}")
 
     def _print_expense(self, expense: Expense) -> None:
         """Print a single expense in detail"""

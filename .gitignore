@@ -12,3 +12,6 @@ wheels/
 
 # DataFiles
 expense-data/
+
+# Editor
+.vscode
