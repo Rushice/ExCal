@@ -1,15 +1,15 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 import json
+from typing import Optional
 
 
 @dataclass
 class Expense:
-    index: int
     amount: float
     category: str
     description: str
-    date: str
+    date: Optional[str]
 
     def to_dict(self) -> dict:
         return asdict(self)

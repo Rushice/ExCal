@@ -2,6 +2,7 @@ import argparse
 
 from config import Config
 from expense_tracker import ExpenseTracker
+from subscriptions_tracker import SubscriptionsTracker
 from interactive_mode import interactive_mode
 
 def init_parsers() -> argparse.ArgumentParser:
@@ -37,17 +38,51 @@ Examples:
     # Delete
     delete_parser = subparsers.add_parser("delete", help="Delete an expense")
     delete_parser.add_argument("id", type=int, help="ID to delete")
+    delete_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    delete_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
     # View
     view_parser = subparsers.add_parser("view", help="View all expenses")
-
+    view_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    view_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
+    
     # List Categories
     view_category_parser = subparsers.add_parser("categories", help="View all categories")
 
     # Salary
     salary_parser = subparsers.add_parser("salary", help="Set or view salary")
-    salary_parser.add_argument("amount", type=float, nargs="?", help="Set salary amount")
-    salary_parser.add_argument("-d", "--date", type=str, help="YYYY-MM-DD, default: today")
+    salary_parser.add_argument("-a", "--amount", type=float, help="Set salary amount")
+    salary_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    salary_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
+
+    # Summary
+    summary_parser = subparsers.add_parser("summary", help="View summary of expenses")
+    summary_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    summary_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
+
+    # Subscription Expenses
+    subscription_parser = subparsers.add_parser("subscriptions", help="Subscription Expenses") 
+    subscription_subparser = subscription_parser.add_subparsers(dest="subscriptions_command", help="Subscriptions commands")
+    # Add Subscription
+    subscription_add_parser = subscription_subparser.add_parser("add", help="Add a subscription expense")
+    subscription_add_parser.add_argument("amount", type=float, help="Subscription amount")
+    subscription_add_parser.add_argument("category", type=str, help="Subscription category")
+    subscription_add_parser.add_argument("description", type=str, help="Subscription description")
+
+    # List Subscriptions
+    subscription_list_parser = subscription_subparser.add_parser("list", help="List all subscription expenses")
+
+    # Update Subscription
+    subscription_update_parser = subscription_subparser.add_parser("update", help="Update a subscription expense")
+    subscription_update_parser.add_argument("id", type=int, help="ID of the subscription to update")
+    subscription_update_parser.add_argument("amount", type=float, help="New subscription amount")
+    subscription_update_parser.add_argument("category", type=str, help="New subscription category")
+    subscription_update_parser.add_argument("description", type=str, help="New subscription description")
+
+    # Delete Subscription
+    subscription_delete_parser = subscription_subparser.add_parser("delete", help="Delete a subscription expense")
+    subscription_delete_parser.add_argument("id", type=int, help="ID of the subscription to delete")
+
 
     # # Category
     # category_parser = subparsers.add_parser("category", help="Category Operations")
@@ -66,6 +101,7 @@ def main():
     args = parser.parse_args()
     config = Config()
     tracker = ExpenseTracker(config)
+    subscription_tracker = SubscriptionsTracker(config)  # Use the same tracker for subscriptions
 
     if args.interactive:
         interactive_mode(tracker)
@@ -77,20 +113,32 @@ def main():
                     args.amount, args.category, args.description, args.date
                 )
             case "delete":
-                tracker.delete_expense(args.id)
+                tracker.delete_expense(args.id, args.year, args.month)
             case "view":
-                tracker.view_all_expenses()
+                tracker.view_all_expenses(args.year, args.month)
             case "categories":
                 tracker.list_categories()
             case "salary":
                 if args.amount is not None:
-                    tracker.set_salary(args.amount, args.date)
+                    tracker.set_salary(args.amount, args.year, args.month)
                 else:
-                    salary = tracker.get_salary(args.date)
-                    if salary is not None:
-                        print(f"Salary for {args.date or 'this month'}: ${salary:,.2f}")
-                    else:
-                        print(f"No salary set for {args.date or 'this month'}.")
+                    tracker.view_salary(args.year, args.month)
+            case "summary":
+                tracker.view_summary(args.year, args.month)
+            case "subscriptions":
+                match args.subscriptions_command:
+                    case "add":
+                        subscription_tracker.add_subscription(
+                            args.amount, args.category, args.description
+                        )
+                    case "list":
+                        subscription_tracker.list_subscriptions()
+                    case "update":
+                        subscription_tracker.update_subscription(
+                            args.id, args.amount, args.category, args.description
+                        )
+                    case "delete":
+                        subscription_tracker.delete_subscription(args.id)
             case _:
                 parser.print_help()
 

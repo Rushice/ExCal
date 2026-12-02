@@ -25,7 +25,6 @@ def parse_datetime(date_input: str) -> datetime:
         parse_date("3-15")         -> 2025-03-15 (current year)
         parse_date("2024-12-25")   -> 2024-12-25
         parse_date("2024/6/15")    -> 2024-06-15
-        parse_date("25.12.2024")   -> 2024-12-25
     """
 
     if not date_input or not date_input.strip():
