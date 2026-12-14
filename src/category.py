@@ -10,3 +10,6 @@ class BudgetBracket(StrEnum):
 class Category:
     name: str
     budget_bracket: BudgetBracket
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.budget_bracket})"

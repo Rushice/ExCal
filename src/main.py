@@ -1,8 +1,10 @@
 import argparse
 
+from category_manager import CategoryManager
+import category_manager
 from config import Config
 from expense_tracker import ExpenseTracker
-from subscriptions_tracker import SubscriptionsTracker
+from subscriptions_manager import SubscriptionsManager
 from interactive_mode import interactive_mode
 
 def init_parsers() -> argparse.ArgumentParser:
@@ -100,8 +102,9 @@ def main():
 
     args = parser.parse_args()
     config = Config()
-    tracker = ExpenseTracker(config)
-    subscription_tracker = SubscriptionsTracker(config)  # Use the same tracker for subscriptions
+    category_manager = CategoryManager(config)
+    subscription_manager = SubscriptionsManager(config, category_manager)
+    tracker = ExpenseTracker(config, subscription_manager, category_manager)
 
     if args.interactive:
         interactive_mode(tracker)
@@ -117,7 +120,7 @@ def main():
             case "view":
                 tracker.view_all_expenses(args.year, args.month)
             case "categories":
-                tracker.list_categories()
+                category_manager.print_categories()
             case "salary":
                 if args.amount is not None:
                     tracker.set_salary(args.amount, args.year, args.month)
@@ -128,17 +131,17 @@ def main():
             case "subscriptions":
                 match args.subscriptions_command:
                     case "add":
-                        subscription_tracker.add_subscription(
+                        subscription_manager.add_subscription(
                             args.amount, args.category, args.description
                         )
                     case "list":
-                        subscription_tracker.list_subscriptions()
+                        subscription_manager.list_subscriptions()
                     case "update":
-                        subscription_tracker.update_subscription(
+                        subscription_manager.update_subscription(
                             args.id, args.amount, args.category, args.description
                         )
                     case "delete":
-                        subscription_tracker.delete_subscription(args.id)
+                        subscription_manager.delete_subscription(args.id)
             case _:
                 parser.print_help()
 

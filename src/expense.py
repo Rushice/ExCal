@@ -9,7 +9,7 @@ class Expense:
     amount: float
     category: str
     description: str
-    date: Optional[str]
+    date: str
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -20,3 +20,6 @@ class Expense:
     @classmethod
     def from_dict(cls, data: dict) -> Expense:
         return cls(**data)
+
+    def print_expense_line(self, index: int):
+        print(f"{index:<5} {self.date:<12} {self.category:<20} ${self.amount:<10,.2f} {self.description}")

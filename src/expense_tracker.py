@@ -3,15 +3,18 @@ import json
 import os
 from datetime import datetime
 from typing import Dict, List, Optional
+from category_manager import CategoryManager
 from config import Config
 from datetime_parser import parse_datetime
 from expense import Expense
+from subscriptions_manager import SubscriptionsManager
 
 
 class ExpenseTracker:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, subscriptionsTracker: SubscriptionsManager, categoryManager: CategoryManager):
         self.data_folder = config.data_folder
-        self.categories = config.categories
+        self.subscriptions_tracker = subscriptionsTracker
+        self.categoryManager = categoryManager
         # Expenses map is a Dict mapping the Expense Date to the list of expenses
         self.expenses_map: Dict[str, list] = {}
         self.salary_map: Dict[str, Optional[float]] = {}
@@ -21,8 +24,9 @@ class ExpenseTracker:
         if not os.path.exists(self.data_folder):
             print(f"Warning: Could not find {self.data_folder}, Creating path")
             os.makedirs(self.data_folder)
+
         if not os.path.exists(path):
-            return []
+            return self.subscriptions_tracker.get_subscriptions()  # Return subscriptions if no expenses file exists
         try:
             with open(path, "r") as f:
                 data = json.load(f)
@@ -33,7 +37,7 @@ class ExpenseTracker:
                 return expenseList
         except json.JSONDecodeError:
             print(f"Warning: Invalid JSON in {path}. Starting Fresh")
-            return []
+            return self.subscriptions_tracker.get_subscriptions()  # Return subscriptions if JSON is invalid
 
     def get_expenses(self, targetDate: datetime) -> List[Expense]:
         dateStr = targetDate.strftime("%Y-%m")
@@ -73,13 +77,7 @@ class ExpenseTracker:
             print("Error: Amount must be greater than 0")
             return
 
-        # Validate category exists
-        categoryObj = None
-        for c in self.categories:
-            if c.name == category:
-                categoryObj = c
-                break
-
+        categoryObj = self.categoryManager.get_category(category)
         if categoryObj is None:
             print(f"Error: Category {category} does not exist")
             return
@@ -126,7 +124,7 @@ class ExpenseTracker:
             for m in range(1, 13):
                 expenses.extend(self.get_expenses(datetime(year, m, 1)))
 
-        """Display all expenses"""
+        # Print the expenses in a formatted table
         if not expenses:
             print("\nNo expenses recorded yet.")
             return
@@ -137,15 +135,14 @@ class ExpenseTracker:
         print("-" * 80)
 
         for i, expense in enumerate(expenses):
-            self._print_expense_line(i, expense)
+            expense.print_expense_line(i)
 
         total = sum(e.amount for e in expenses)
         print("-" * 80)
         print(f"Total Expenses: ${total:,.2f}")
 
     def list_categories(self) -> None:
-        for c in self.categories:
-            print(c)
+        self.categoryManager.print_categories()
 
     def set_salary(self, amount: float, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
         year = datetime.now().year if inYear is None else int(inYear)
@@ -160,7 +157,7 @@ class ExpenseTracker:
         old_salary = self.get_salary(dt)
         self.salary_map[date_str] = round(amount, 2)
         self.save_expenses(dt)
-        print(f"✓ Salary set from {old_salary:,.2f} to ${amount:,.2f} for {date_str}")
+        print(f"Salary set from {old_salary:,.2f} to ${amount:,.2f} for {date_str}")
 
     def view_salary(self, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> Optional[float]:
         year = datetime.now().year if inYear is None else int(inYear)
@@ -207,7 +204,7 @@ class ExpenseTracker:
             print("Error: Expenses cannot be retrived")
             return
 
-        self._print_expense_line(id, expenses[id])
+        expenses[id].print_expense_line(id)
 
     def _print_expense(self, expense: Expense) -> None:
         """Print a single expense in detail"""
@@ -215,13 +212,6 @@ class ExpenseTracker:
         print(f"  Category: {expense.category}")
         print(f"  Amount: ${expense.amount:,.2f}")
         print(f"  Description: {expense.description}")
-
-    def _print_expense_line(self, id: int, expense: Expense) -> None:
-        """Print a single expense as a table row"""
-        print(
-            f"{id:<5} {expense.date:<12} {expense.category:<20} "
-            f"${expense.amount:<9,.2f} {expense.description}"
-        )
 
     def _validate_date(self, date: Optional[str]) -> datetime:
         if date is None:
