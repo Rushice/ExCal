@@ -5,7 +5,7 @@ from category_manager import CategoryManager
 import category_manager
 from config import Config
 from errors import ExCalError
-from expense_tracker import ExpenseTracker
+from expense_tracker import SORT_KEYS, ExpenseTracker
 from subscriptions_manager import SubscriptionsManager
 from interactive_mode import interactive_mode
 
@@ -18,6 +18,7 @@ Examples:
   %(prog)s add 45.50 Food "Lunch"                # Add expense, dated today
   %(prog)s view                                  # View this month's expenses
   %(prog)s view -y 2026                          # View a whole year
+  %(prog)s view -c Food -s amount -r             # View Food, largest first
   %(prog)s summary -m 3                          # Summary for March
   %(prog)s delete 5                              # Delete this month's expense 5
   %(prog)s salary -a 4000                        # Set this month's salary
@@ -47,9 +48,14 @@ Examples:
     delete_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
     # View (Show expenses)
-    view_parser = subparsers.add_parser("view", help="View all expenses")
+    view_parser = subparsers.add_parser("view", help="View, filter and sort expenses")
     view_parser.add_argument("-y", "--year", type=str, help="YYYY for year; without -m, covers the whole year")
     view_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
+    view_parser.add_argument("-c", "--category", action="append", help="Only show this category; repeat for more than one")
+    view_parser.add_argument("--from", dest="from_date", metavar="DATE", help="Only show expenses from this date (YYYY-MM-DD)")
+    view_parser.add_argument("--to", dest="to_date", metavar="DATE", help="Only show expenses up to this date (needs --from)")
+    view_parser.add_argument("-s", "--sort", choices=list(SORT_KEYS), help="Sort by this column, lowest or earliest first")
+    view_parser.add_argument("-r", "--reverse", action="store_true", help="Reverse the order")
     
     # List Categories
     view_category_parser = subparsers.add_parser("categories", help="View all categories")
@@ -123,7 +129,10 @@ def main():
             case "delete":
                 tracker.delete_expense(args.id, args.year, args.month)
             case "view":
-                tracker.view_all_expenses(args.year, args.month)
+                tracker.view_all_expenses(
+                    args.year, args.month, args.category,
+                    args.from_date, args.to_date, args.sort, args.reverse,
+                )
             case "categories":
                 category_manager.print_categories()
             case "salary":

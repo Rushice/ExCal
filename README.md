@@ -5,6 +5,7 @@
 ## Features
 - Add expenses with amount, category, description, and date
 - View expenses for a month or a whole year in a formatted table
+- Filter expenses by category or date range, and sort them
 - Delete expenses by ID
 - Track your salary for each month
 - Summarise expenses against salary for a month or a whole year
@@ -13,7 +14,6 @@
 
 Planned:
 - Interactive mode
-- Filter expenses by category or date range
 - Category-wise breakdown with percentages
 
 ## Installation
@@ -62,6 +62,9 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal view` | View this month's expenses |
 | `excal view -y 2026 -m 3` | View another month |
 | `excal view -y 2026` | View a whole year |
+| `excal view -c Food -c Travel` | View only some categories |
+| `excal view --from 2026-01-15 --to 2026-03-31` | View a date range (leave out `--to` for everything since) |
+| `excal view -s amount -r` | Sort by amount, largest first |
 | `excal delete 5` | Delete expense 5 from this month |
 | `excal delete 5 -y 2026 -m 3` | Delete expense 5 from another month |
 | `excal salary` | View this month's salary |
@@ -75,6 +78,10 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal subscriptions delete 0` | Delete subscription 0 |
 
 Add `-h` to any command to see its options, for example `excal add -h`.
+
+You can combine the `view` filters and sorting, for example `excal view -y 2026 -c Food -s amount -r`. Sort by `date`, `amount`, `category` or `description`. A date range can't be combined with `-y` or `-m`.
+
+Date ranges and whole-year views and summaries warn you about months that have no saved data.
 
 Expense IDs restart every month, so use the ID together with its month when deleting.
 

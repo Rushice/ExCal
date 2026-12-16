@@ -1,7 +1,7 @@
 from builtins import ValueError, print
 import os
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 from amount import validate_amount
 from category_manager import CategoryManager
 from config import Config
@@ -10,6 +10,15 @@ from errors import ExCalError
 from expense import Expense
 from storage import corrupt_file_error, read_json, write_json
 from subscriptions_manager import SubscriptionsManager
+
+
+# The ways expenses can be sorted. Ties are broken by date.
+SORT_KEYS = {
+    "date": lambda e: e.date,
+    "amount": lambda e: (e.amount, e.date),
+    "category": lambda e: (e.category.casefold(), e.date),
+    "description": lambda e: (e.description.casefold(), e.date),
+}
 
 
 class ExpenseTracker:
@@ -116,14 +125,45 @@ class ExpenseTracker:
         self.save_expenses(dt)
         print("✓ Expense deleted successfully!")
 
-    def view_all_expenses(self, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
-        _, months = self._parse_period(inYear, inMonth)
-        # IDs restart every month, matching what delete expects
+    def view_all_expenses(
+        self,
+        inYear: Optional[str] = None,
+        inMonth: Optional[str] = None,
+        categories: Optional[List[str]] = None,
+        from_date: Optional[str] = None,
+        to_date: Optional[str] = None,
+        sort: Optional[str] = None,
+        reverse: bool = False,
+    ) -> None:
+        if from_date is None and to_date is None:
+            _, months = self._parse_period(inYear, inMonth)
+            start = end = None
+        else:
+            if inYear is not None or inMonth is not None:
+                raise ExCalError("Use either --from/--to or -y/-m, not both")
+            months, start, end = self._parse_date_range(from_date, to_date)
+
+        # IDs restart every month, matching what delete expects. They are assigned
+        # before filtering and sorting so that they stay valid for delete.
         rows = [(i, e) for m in months for i, e in enumerate(self.get_expenses(m))]
+
+        if categories:
+            wanted = self._parse_category_filter(categories, [e for _, e in rows])
+            rows = [(i, e) for i, e in rows if e.category.casefold() in wanted]
+        if start is not None:
+            rows = [(i, e) for i, e in rows if e.date >= start]
+        if end is not None:
+            rows = [(i, e) for i, e in rows if e.date <= end]
+
+        if sort is not None:
+            rows.sort(key=lambda row: SORT_KEYS[sort](row[1]), reverse=reverse)
+        elif reverse:
+            rows.reverse()
 
         # Print the expenses in a formatted table
         if not rows:
-            print("\nNo expenses recorded yet.")
+            filtered = categories or start is not None
+            print("\nNo matching expenses." if filtered else "\nNo expenses recorded yet.")
             return
 
         print(
@@ -241,9 +281,77 @@ class ExpenseTracker:
             return target.strftime("%Y-%m"), [target]
 
         year = self._parse_year(inYear)
-        months = [datetime(year, m, 1) for m in range(1, 13)]
+        start, end = datetime(year, 1, 1), datetime(year, 12, 1)
+        # Months still to come are expected to be missing, so only check up to now
+        self._warn_missing_months(start, min(end, datetime.now()))
+        return str(year), self._reportable_months(start, end)
+
+    def _parse_date_range(
+        self, from_date: Optional[str], to_date: Optional[str]
+    ) -> Tuple[List[datetime], str, Optional[str]]:
+        """Return the months to read, the first date, and the last date if there is one."""
+        if from_date is None:
+            raise ExCalError("--to needs a start date. Add --from")
+        start = self._validate_date(from_date)
+        end = None if to_date is None else self._validate_date(to_date)
+        if end is not None and end < start:
+            raise ExCalError("--from must not be after --to")
+
+        self._warn_missing_months(start, end or datetime.now())
+        months = self._reportable_months(start, end or datetime(9999, 12, 31))
+        return months, start.strftime("%Y-%m-%d"), end and end.strftime("%Y-%m-%d")
+
+    def _reportable_months(self, start: datetime, end: datetime) -> List[datetime]:
+        """The months from start to end, leaving out future ones that have no file."""
         now = datetime.now()
-        return str(year), [
-            m for m in months
-            if m <= now or os.path.exists(os.path.join(self.data_folder, m.strftime("%Y-%m")))
-        ]
+        return [m for m in self._months_between(start, end) if m <= now or self._has_file(m)]
+
+    def _warn_missing_months(self, start: datetime, end: datetime) -> None:
+        """Warn about the months from start to end that have no file."""
+        now = datetime.now()
+        started, future = [], []
+        run: List[datetime] = []  # Consecutive missing months, reported as one range
+
+        def finish_run():
+            if run:
+                first, last = run[0].strftime("%Y-%m"), run[-1].strftime("%Y-%m")
+                group = started if run[0] <= now else future
+                group.append(first if first == last else f"{first} to {last}")
+                run.clear()
+
+        for month in self._months_between(start, end):
+            if self._has_file(month):
+                finish_run()
+                continue
+            if run and (run[-1] <= now) != (month <= now):
+                finish_run()
+            run.append(month)
+        finish_run()
+
+        if started:
+            print(f"Warning: No saved data for {', '.join(started)}. Only subscription charges are included.")
+        if future:
+            print(f"Warning: No saved data for {', '.join(future)}. Skipped because it is in the future.")
+
+    def _has_file(self, month: datetime) -> bool:
+        return os.path.exists(os.path.join(self.data_folder, month.strftime("%Y-%m")))
+
+    @staticmethod
+    def _months_between(start: datetime, end: datetime) -> List[datetime]:
+        first = start.year * 12 + start.month - 1
+        last = end.year * 12 + end.month - 1
+        return [datetime(n // 12, n % 12 + 1, 1) for n in range(first, last + 1)]
+
+    def _parse_category_filter(self, names: List[str], expenses: List[Expense]) -> Set[str]:
+        """
+        Return the category names in a form that ignores case.
+
+        Categories that are only used by the given expenses are accepted too, so
+        that expenses can still be found after their category leaves the config.
+        """
+        known = {c.name.casefold() for c in self.categoryManager.categories}
+        known.update(e.category.casefold() for e in expenses)
+        for name in names:
+            if name.casefold() not in known:
+                raise ExCalError(f"Category {name} does not exist")
+        return {name.casefold() for name in names}
