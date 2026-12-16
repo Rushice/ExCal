@@ -1,0 +1,122 @@
+import json
+from datetime import datetime
+
+import pytest
+
+import storage
+from errors import ExCalError
+
+JAN = datetime(2024, 1, 1)
+
+
+@pytest.fixture
+def subscriptions(tracker):
+    manager = tracker.subscriptions_tracker
+    manager.add_subscription(98, "Bills", "Gym", "2023-07-05")
+    return manager
+
+
+def saved(data_dir):
+    return [s["description"] for s in json.loads((data_dir / "subscriptions.json").read_text())]
+
+
+def test_month_changes_do_not_leak_into_subscriptions(tracker, subscriptions, data_dir):
+    tracker.add_expense(7, "Food", "lunch", "2024-01-05")
+    tracker.get_expenses(JAN)[0].amount = 1
+    tracker.delete_expense(0, "2024", "1")
+
+    assert [(s.description, s.amount) for s in subscriptions.get_subscriptions()] == [("Gym", 98)]
+    subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
+    assert saved(data_dir) == ["Gym", "Music"]
+
+
+def test_update_and_delete(subscriptions, data_dir):
+    subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
+    subscriptions.update_subscription(0, 50, "Bills", "Pool", "2023-07-05")
+    assert saved(data_dir) == ["Pool", "Music"]
+    subscriptions.delete_subscription(0)
+    assert saved(data_dir) == ["Music"]
+
+
+@pytest.mark.parametrize("index", [-1, 1])
+def test_unknown_ids_are_rejected(subscriptions, data_dir, index):
+    with pytest.raises(ExCalError, match="does not exist"):
+        subscriptions.update_subscription(index, 5, "Bills", "x", "2023-07-05")
+    with pytest.raises(ExCalError, match="does not exist"):
+        subscriptions.delete_subscription(index)
+    assert saved(data_dir) == ["Gym"]
+
+
+@pytest.mark.parametrize("amount", [float("nan"), 0, -50])
+def test_bad_amounts_are_rejected(subscriptions, data_dir, amount):
+    with pytest.raises(ExCalError, match="Amount"):
+        subscriptions.add_subscription(amount, "Bills", "x", "2023-07-05")
+    with pytest.raises(ExCalError, match="Amount"):
+        subscriptions.update_subscription(0, amount, "Bills", "x", "2023-07-05")
+    assert saved(data_dir) == ["Gym"]
+
+
+@pytest.mark.parametrize("content", ["", '[{"amount": 98', "5", '[{"amount": 1}]'])
+def test_corrupt_file_is_never_overwritten(make_tracker, data_dir, content):
+    path = data_dir / "subscriptions.json"
+    path.write_text(content)
+    with pytest.raises(ExCalError, match="corrupt"):
+        make_tracker()
+    assert path.read_text() == content
+
+
+def test_failed_save_keeps_old_subscriptions(subscriptions, data_dir, monkeypatch):
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(storage.os, "replace", fail)
+    with pytest.raises(ExCalError, match="disk full"):
+        subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
+    with pytest.raises(ExCalError, match="disk full"):
+        subscriptions.delete_subscription(0)
+
+    assert saved(data_dir) == ["Gym"]
+    assert [s.description for s in subscriptions.get_subscriptions()] == ["Gym"]
+
+
+@pytest.mark.parametrize(
+    "start, month, expected",
+    [
+        ("2023-07-05", datetime(2024, 1, 1), ["2024-01-05"]),  # Earlier year, later month
+        ("2023-12-31", datetime(2024, 2, 1), ["2024-02-29"]),  # Billing day clamped
+        ("2024-01-20", datetime(2024, 1, 1), ["2024-01-20"]),  # Starts during the month
+        ("2024-02-01", datetime(2024, 1, 1), []),  # Starts after the month
+    ],
+)
+def test_new_month_includes_only_started_subscriptions(tracker, start, month, expected):
+    tracker.subscriptions_tracker.add_subscription(98, "Bills", "Gym", start)
+    assert [e.date for e in tracker.get_expenses(month)] == expected
+
+
+def test_existing_month_is_not_changed_by_new_subscriptions(make_tracker):
+    tracker = make_tracker()
+    tracker.add_expense(7, "Food", "lunch", "2024-01-05")
+    tracker.subscriptions_tracker.add_subscription(98, "Bills", "Gym", "2023-07-05")
+    assert [e.description for e in make_tracker().get_expenses(JAN)] == ["lunch"]
+
+
+def test_start_date_is_normalised_and_validated(tracker, data_dir):
+    manager = tracker.subscriptions_tracker
+    manager.add_subscription(98, "Bills", "Gym", "2023/7/5")
+    assert manager.get_subscriptions()[0].date == "2023-07-05"
+    with pytest.raises(ExCalError, match="Invalid date"):
+        manager.add_subscription(98, "Bills", "Bad", "2023-13-01")
+    with pytest.raises(ExCalError, match="Invalid date"):
+        manager.update_subscription(0, 98, "Bills", "Bad", "soon")
+    assert saved(data_dir) == ["Gym"]
+
+
+def test_undated_subscription_gives_a_clear_error(make_tracker, data_dir):
+    (data_dir / "subscriptions.json").write_text(
+        '[{"amount": 98, "category": "Bills", "description": "Gym", "date": "-"}]'
+    )
+    tracker = make_tracker()
+    with pytest.raises(ExCalError, match="invalid start date"):
+        tracker.get_expenses(JAN)
+    tracker.subscriptions_tracker.update_subscription(0, 98, "Bills", "Gym", "2023-07-05")
+    assert [e.date for e in tracker.get_expenses(JAN)] == ["2024-01-05"]

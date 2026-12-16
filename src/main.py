@@ -1,8 +1,10 @@
 import argparse
+import sys
 
 from category_manager import CategoryManager
 import category_manager
 from config import Config
+from errors import ExCalError
 from expense_tracker import ExpenseTracker
 from subscriptions_manager import SubscriptionsManager
 from interactive_mode import interactive_mode
@@ -13,18 +15,19 @@ def init_parsers() -> argparse.ArgumentParser:
     formatter_class=argparse.RawDescriptionHelpFormatter,
     epilog="""
 Examples:
-  %(prog)s -i                                    # Interactive mode
-  %(prog)s add 45.50 "Food & Dining" "Lunch"     # Add expense
-  %(prog)s view                                  # View all expenses
-  %(prog)s view -c "Food & Dining"               # View by category
-  %(prog)s summary -p month                      # Monthly summary
-  %(prog)s delete 5                              # Delete expense by ID
+  %(prog)s add 45.50 Food "Lunch"                # Add expense, dated today
+  %(prog)s view                                  # View this month's expenses
+  %(prog)s view -y 2026                          # View a whole year
+  %(prog)s summary -m 3                          # Summary for March
+  %(prog)s delete 5                              # Delete this month's expense 5
+  %(prog)s salary -a 4000                        # Set this month's salary
+  %(prog)s subscriptions add 98 Others "Gym" 2026-07-05
         """,
     )
 
     # Interactive mode
     parser.add_argument(
-        "-i", "--interactive", action="store_true", help="Run in interactive mode"
+        "-i", "--interactive", action="store_true", help="Run in interactive mode (not working yet)"
     )
 
     # Actions
@@ -40,12 +43,12 @@ Examples:
     # Delete
     delete_parser = subparsers.add_parser("delete", help="Delete an expense")
     delete_parser.add_argument("id", type=int, help="ID to delete")
-    delete_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    delete_parser.add_argument("-y", "--year", type=str, help="YYYY for year (needs -m), default: current year")
     delete_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
-    # View
+    # View (Show expenses)
     view_parser = subparsers.add_parser("view", help="View all expenses")
-    view_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    view_parser.add_argument("-y", "--year", type=str, help="YYYY for year; without -m, covers the whole year")
     view_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
     
     # List Categories
@@ -57,9 +60,9 @@ Examples:
     salary_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
     salary_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
-    # Summary
+    # Summary (Shows expenditure summary for a given month or year)
     summary_parser = subparsers.add_parser("summary", help="View summary of expenses")
-    summary_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    summary_parser.add_argument("-y", "--year", type=str, help="YYYY for year; without -m, covers the whole year")
     summary_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
     # Subscription Expenses
@@ -70,6 +73,7 @@ Examples:
     subscription_add_parser.add_argument("amount", type=float, help="Subscription amount")
     subscription_add_parser.add_argument("category", type=str, help="Subscription category")
     subscription_add_parser.add_argument("description", type=str, help="Subscription description")
+    subscription_add_parser.add_argument("date", type=str, help="Subscription start date (YYYY-MM-DD)")
 
     # List Subscriptions
     subscription_list_parser = subscription_subparser.add_parser("list", help="List all subscription expenses")
@@ -80,6 +84,7 @@ Examples:
     subscription_update_parser.add_argument("amount", type=float, help="New subscription amount")
     subscription_update_parser.add_argument("category", type=str, help="New subscription category")
     subscription_update_parser.add_argument("description", type=str, help="New subscription description")
+    subscription_update_parser.add_argument("date", type=str, help="New subscription start date (YYYY-MM-DD)")
 
     # Delete Subscription
     subscription_delete_parser = subscription_subparser.add_parser("delete", help="Delete a subscription expense")
@@ -132,13 +137,13 @@ def main():
                 match args.subscriptions_command:
                     case "add":
                         subscription_manager.add_subscription(
-                            args.amount, args.category, args.description
+                            args.amount, args.category, args.description, args.date
                         )
                     case "list":
                         subscription_manager.list_subscriptions()
                     case "update":
                         subscription_manager.update_subscription(
-                            args.id, args.amount, args.category, args.description
+                            args.id, args.amount, args.category, args.description, args.date
                         )
                     case "delete":
                         subscription_manager.delete_subscription(args.id)
@@ -147,4 +152,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ExCalError as e:
+        sys.exit(f"Error: {e}")

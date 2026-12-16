@@ -1,12 +1,14 @@
 from builtins import ValueError, print
-import json
 import os
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
+from amount import validate_amount
 from category_manager import CategoryManager
 from config import Config
 from datetime_parser import parse_datetime
+from errors import ExCalError
 from expense import Expense
+from storage import corrupt_file_error, read_json, write_json
 from subscriptions_manager import SubscriptionsManager
 
 
@@ -26,18 +28,20 @@ class ExpenseTracker:
             os.makedirs(self.data_folder)
 
         if not os.path.exists(path):
-            return self.subscriptions_tracker.get_subscriptions()  # Return subscriptions if no expenses file exists
+            # A new month starts with the subscriptions that are active by then
+            month = datetime.strptime(date_str, "%Y-%m")
+            return self.subscriptions_tracker.get_subscriptions_for_month(month.year, month.month)
+
+        data = read_json(path)
         try:
-            with open(path, "r") as f:
-                data = json.load(f)
-                self.salary_map[date_str] = data.get("salary", 0)
-                expenses = data.get("expenses", [])
-                expenseList = [Expense.from_dict(e) for e in expenses]
-                self.expenses_map[date_str] = expenseList
-                return expenseList
-        except json.JSONDecodeError:
-            print(f"Warning: Invalid JSON in {path}. Starting Fresh")
-            return self.subscriptions_tracker.get_subscriptions()  # Return subscriptions if JSON is invalid
+            salary = data.get("salary", 0)
+            expenseList = [Expense.from_dict(e) for e in data.get("expenses", [])]
+        except (AttributeError, TypeError) as e:
+            raise corrupt_file_error(path, e) from e
+
+        self.salary_map[date_str] = salary
+        self.expenses_map[date_str] = expenseList
+        return expenseList
 
     def get_expenses(self, targetDate: datetime) -> List[Expense]:
         dateStr = targetDate.strftime("%Y-%m")
@@ -54,15 +58,15 @@ class ExpenseTracker:
     def save_expenses(self, targetDate: datetime) -> None:
         date_str = targetDate.strftime("%Y-%m")
         path = os.path.join(self.data_folder, date_str)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
         expensesJSON = [e.to_dict() for e in self.get_expenses(targetDate)]
 
         try:
-            with open(path, "w") as f:
-                json.dump({"salary": self.salary_map.get(date_str, 0), "expenses": expensesJSON}, f, indent=2)
-        except Exception as e:
-            print(f"Failed to save expenses: {expensesJSON}")
-            print(f"Error: {e}")
+            write_json(path, {"salary": self.salary_map.get(date_str, 0), "expenses": expensesJSON})
+        except ExCalError:
+            # Drop the unsaved changes so the next access reloads what is on disk
+            self.expenses_map.pop(date_str, None)
+            self.salary_map.pop(date_str, None)
+            raise
 
     def add_expense(
         self,
@@ -73,14 +77,11 @@ class ExpenseTracker:
     ) -> None:
         dt = self._validate_date(date)
         date = dt.strftime("%Y-%m-%d")
-        if amount <= 0:
-            print("Error: Amount must be greater than 0")
-            return
+        amount = validate_amount(amount)
 
         categoryObj = self.categoryManager.get_category(category)
         if categoryObj is None:
-            print(f"Error: Category {category} does not exist")
-            return
+            raise ExCalError(f"Category {category} does not exist")
 
         expenses = self.get_expenses(dt)
         if expenses is None:
@@ -88,7 +89,7 @@ class ExpenseTracker:
             return
 
         expense = Expense(
-            round(amount, 2),
+            amount,
             categoryObj.name,
             description,
             date,
@@ -99,33 +100,29 @@ class ExpenseTracker:
         print(f"\n✓ Expense added successfully!")
 
     def delete_expense(self, expense_id: int, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
-        year = datetime.now().year if inYear is None else int(inYear)
-        month = datetime.now().month if inMonth is None else int(inMonth)
-        dt = datetime(year, month, 1)
+        if inYear is not None and inMonth is None:
+            # IDs are per month, so do not guess which month of the year was meant
+            raise ExCalError("Choose the month to delete from with -m")
+        dt = self._parse_target(inYear, inMonth)
         expenses = self.get_expenses(dt)
         if expenses is None:
             print("Error: Expenses is None, fail to delete expense")
             return
         
-        expenses.remove(expenses[expense_id])
-        print("✓ Expense deleted successfully!")
+        if not 0 <= expense_id < len(expenses):
+            raise ExCalError(f"No expense with ID {expense_id} in {dt.strftime('%Y-%m')}")
+
+        expenses.pop(expense_id)
         self.save_expenses(dt)
+        print("✓ Expense deleted successfully!")
 
     def view_all_expenses(self, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
-        year = datetime.now().year if inYear is None else int(inYear)
-        month = datetime.now().month if inMonth is None else int(inMonth)
-        dt = datetime(year, month, 1)
-
-        expenses = []
-        if month is not None:
-            expenses = self.get_expenses(dt)
-        else:
-            # Yearly view: aggregate expenses from all months of the year
-            for m in range(1, 13):
-                expenses.extend(self.get_expenses(datetime(year, m, 1)))
+        _, months = self._parse_period(inYear, inMonth)
+        # IDs restart every month, matching what delete expects
+        rows = [(i, e) for m in months for i, e in enumerate(self.get_expenses(m))]
 
         # Print the expenses in a formatted table
-        if not expenses:
+        if not rows:
             print("\nNo expenses recorded yet.")
             return
 
@@ -134,10 +131,10 @@ class ExpenseTracker:
         )
         print("-" * 80)
 
-        for i, expense in enumerate(expenses):
+        for i, expense in rows:
             expense.print_expense_line(i)
 
-        total = sum(e.amount for e in expenses)
+        total = sum(e.amount for _, e in rows)
         print("-" * 80)
         print(f"Total Expenses: ${total:,.2f}")
 
@@ -145,24 +142,18 @@ class ExpenseTracker:
         self.categoryManager.print_categories()
 
     def set_salary(self, amount: float, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
-        year = datetime.now().year if inYear is None else int(inYear)
-        month = datetime.now().month if inMonth is None else int(inMonth)
-        dt = datetime(year, month, 1)
+        dt = self._parse_target(inYear, inMonth)
 
         date_str = dt.strftime("%Y-%m")
-        if amount < 0:
-            print("Error: Salary cannot be negative")
-            return 
-        
+        amount = validate_amount(amount, allow_zero=True)
+
         old_salary = self.get_salary(dt)
-        self.salary_map[date_str] = round(amount, 2)
+        self.salary_map[date_str] = amount
         self.save_expenses(dt)
         print(f"Salary set from {old_salary:,.2f} to ${amount:,.2f} for {date_str}")
 
     def view_salary(self, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> Optional[float]:
-        year = datetime.now().year if inYear is None else int(inYear)
-        month = datetime.now().month if inMonth is None else int(inMonth)
-        dt = datetime(year, month, 1)
+        dt = self._parse_target(inYear, inMonth)
 
         salary = self.get_salary(dt)
         if salary is None:
@@ -172,30 +163,19 @@ class ExpenseTracker:
         return salary
     
     def view_summary(self, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
-        year = datetime.now().year if inYear is None else int(inYear)
-        month = datetime.now().month if inMonth is None else int(inMonth)
-        dt = datetime(year, month, 1)
-
-        summary_expense_list = []
-        if month is not None:
-            summary_expense_list = self.get_expenses(datetime(year, month, 1))  # Ensure expenses are loaded for the month
-        else:
-            # Yearly summary: aggregate expenses from all months of the year
-            for m in range(1, 13):
-                summary_expense_list.extend(self.get_expenses(datetime(year, m, 1)))
+        label, months = self._parse_period(inYear, inMonth)
+        summary_expense_list = [e for m in months for e in self.get_expenses(m)]
 
         if not summary_expense_list:
-            print(f"\nNo expenses recorded for {year}-{month if month else ''}.")
+            print(f"\nNo expenses recorded for {label}.")
             return
 
         total_expenses = sum(e.amount for e in summary_expense_list)
-        salary = self.get_salary(dt)
-        remaining_budget = salary - total_expenses if salary is not None else None
-        print(f"\nSummary for {year}-{month if month else ''}:")
+        salary = sum(self.get_salary(m) or 0 for m in months)
+        print(f"\nSummary for {label}:")
         print(f"Total Expenses: ${total_expenses:,.2f}")
-        if salary is not None:
-            print(f"Salary: ${salary:,.2f}")
-            print(f"Remaining Budget: ${remaining_budget:,.2f}")
+        print(f"Salary: ${salary:,.2f}")
+        print(f"Remaining Budget: ${salary - total_expenses:,.2f}")
 
     def print_expense_line(self, id: int, date: Optional[str] = None) -> None:
         dt = self._validate_date(date)
@@ -219,5 +199,51 @@ class ExpenseTracker:
         try:
             dt = parse_datetime(date)
         except ValueError:
-            raise Exception("Error: invalid date format. use YYYY-MM-DD")
+            raise ExCalError(f"Invalid date '{date}'. Use YYYY-MM-DD")
         return dt
+
+    def _parse_year(self, inYear: Optional[str]) -> int:
+        if inYear is None:
+            return datetime.now().year
+        try:
+            year = int(inYear)
+        except ValueError:
+            year = 0
+        if not 1000 <= year <= 9999:
+            raise ExCalError(f"Invalid year '{inYear}'. Use YYYY")
+        return year
+
+    def _parse_month(self, inMonth: Optional[str]) -> int:
+        if inMonth is None:
+            return datetime.now().month
+        try:
+            month = int(inMonth)
+        except ValueError:
+            month = 0
+        if not 1 <= month <= 12:
+            raise ExCalError(f"Invalid month '{inMonth}'. Use a number from 1 to 12")
+        return month
+
+    def _parse_target(self, inYear: Optional[str], inMonth: Optional[str]) -> datetime:
+        """Return the first day of the chosen month, defaulting to the current year and month."""
+        return datetime(self._parse_year(inYear), self._parse_month(inMonth), 1)
+
+    def _parse_period(self, inYear: Optional[str], inMonth: Optional[str]) -> Tuple[str, List[datetime]]:
+        """
+        Return a label and the months to report on.
+
+        A year without a month means the whole year. Months that have not started
+        yet are left out unless they have a file, so that the totals do not count
+        subscription charges that are still to come.
+        """
+        if inYear is None or inMonth is not None:
+            target = self._parse_target(inYear, inMonth)
+            return target.strftime("%Y-%m"), [target]
+
+        year = self._parse_year(inYear)
+        months = [datetime(year, m, 1) for m in range(1, 13)]
+        now = datetime.now()
+        return str(year), [
+            m for m in months
+            if m <= now or os.path.exists(os.path.join(self.data_folder, m.strftime("%Y-%m")))
+        ]

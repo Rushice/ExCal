@@ -1,0 +1,109 @@
+import json
+from datetime import datetime
+
+import pytest
+
+import storage
+from errors import ExCalError
+
+JAN = datetime(2024, 1, 1)
+
+
+def descriptions(tracker):
+    return [e.description for e in tracker.get_expenses(JAN)]
+
+
+def add_three(tracker):
+    for name in ("a", "b", "c"):
+        tracker.add_expense(5, "Food", name, "2024-01-02")
+
+
+def break_replace(monkeypatch):
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(storage.os, "replace", fail)
+
+
+def test_expenses_and_salary_survive_a_restart(make_tracker):
+    first = make_tracker()
+    first.set_salary(4000, "2024", "1")
+    first.add_expense(12.345, "Food", "lunch", "2024-01-02")
+
+    second = make_tracker()
+    [expense] = second.get_expenses(JAN)
+    assert (expense.amount, expense.category, expense.date) == (12.35, "Food", "2024-01-02")
+    assert second.get_salary(JAN) == 4000
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"", b'{"salary": 4000, "expenses": [{"amo', b"[]", b'{"expenses": [{"amount": 1}]}', b"\xff"],
+)
+def test_corrupt_month_is_never_overwritten(tracker, data_dir, content):
+    path = data_dir / "2024-01"
+    path.write_bytes(content)
+
+    with pytest.raises(ExCalError, match="corrupt"):
+        tracker.add_expense(5, "Food", "snack", "2024-01-02")
+    with pytest.raises(ExCalError, match="corrupt"):
+        tracker.set_salary(100, "2024", "1")
+
+    assert path.read_bytes() == content
+
+
+def test_failed_save_keeps_old_data_and_reports_no_success(
+    tracker, data_dir, monkeypatch, capsys
+):
+    tracker.add_expense(5, "Food", "kept", "2024-01-02")
+    before = (data_dir / "2024-01").read_bytes()
+    capsys.readouterr()
+    break_replace(monkeypatch)
+
+    with pytest.raises(ExCalError, match="disk full"):
+        tracker.add_expense(6, "Food", "lost", "2024-01-03")
+    with pytest.raises(ExCalError, match="disk full"):
+        tracker.delete_expense(0, "2024", "1")
+    with pytest.raises(ExCalError, match="disk full"):
+        tracker.set_salary(100, "2024", "1")
+
+    assert "success" not in capsys.readouterr().out
+    assert (data_dir / "2024-01").read_bytes() == before
+    assert [p.name for p in data_dir.iterdir()] == ["2024-01"]
+    assert descriptions(tracker) == ["kept"]
+    assert tracker.get_salary(JAN) == 0
+
+
+def test_delete_removes_only_the_chosen_expense(make_tracker):
+    tracker = make_tracker()
+    add_three(tracker)
+    tracker.delete_expense(1, "2024", "1")
+    assert descriptions(make_tracker()) == ["a", "c"]
+
+
+@pytest.mark.parametrize("expense_id", [-1, 3, 99])
+def test_delete_rejects_unknown_ids(make_tracker, expense_id):
+    tracker = make_tracker()
+    add_three(tracker)
+    with pytest.raises(ExCalError, match="No expense with ID"):
+        tracker.delete_expense(expense_id, "2024", "1")
+    assert descriptions(make_tracker()) == ["a", "b", "c"]
+
+
+@pytest.mark.parametrize("amount", [float("nan"), float("inf"), 0, -5, 0.001])
+def test_add_rejects_bad_amounts(tracker, data_dir, amount):
+    with pytest.raises(ExCalError, match="Amount"):
+        tracker.add_expense(amount, "Food", "bad", "2024-01-02")
+    assert list(data_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize("amount", [float("nan"), float("inf"), -1, -0.001])
+def test_salary_rejects_bad_amounts(tracker, data_dir, amount):
+    with pytest.raises(ExCalError, match="Amount"):
+        tracker.set_salary(amount, "2024", "1")
+    assert list(data_dir.iterdir()) == []
+
+
+def test_salary_can_be_zero(tracker, data_dir):
+    tracker.set_salary(0, "2024", "1")
+    assert json.loads((data_dir / "2024-01").read_text())["salary"] == 0
