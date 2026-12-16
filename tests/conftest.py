@@ -1,5 +1,11 @@
+from datetime import datetime
+
 import pytest
 
+import datetime_parser
+import expense_tracker
+import periods
+import reports
 from category_manager import CategoryManager
 from config import Config
 from expense_tracker import ExpenseTracker
@@ -32,3 +38,16 @@ def make_tracker(tmp_path, data_dir):
 @pytest.fixture
 def tracker(make_tracker):
     return make_tracker()
+
+
+@pytest.fixture
+def fixed_now(monkeypatch):
+    """Make today 2024-03-15."""
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2024, 3, 15)
+
+    for module in (datetime_parser, expense_tracker, periods, reports):
+        monkeypatch.setattr(module, "datetime", FixedDatetime)

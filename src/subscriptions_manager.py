@@ -14,36 +14,24 @@ from storage import corrupt_file_error, read_json, write_json
 
 
 class SubscriptionsManager:
-    def __init__(self, config: Config, categoryManager: CategoryManager):
-        self.data_folder = Path(config.data_folder)
-        self.categoryManager = categoryManager
-        # Subscriptions map is a Dict mapping the Subscription to the list of subscriptions
-        self.subscriptions_list: List[Expense] = []
-        self.get_subscriptions()  # Load subscriptions on initialization
+    def __init__(self, config: Config, category_manager: CategoryManager):
+        self.category_manager = category_manager
+        self.path = Path(config.data_folder) / "subscriptions.json"
+        self.subscriptions = self._load()
 
-    def save_subscriptions(self, subscriptions: List[Expense]):
-        """Save the given subscriptions, keeping the current ones if saving fails."""
-        write_json(
-            self.data_folder / "subscriptions.json",
-            [sub.to_dict() for sub in subscriptions],
-        )
-        self.subscriptions_list = subscriptions
-
-    def load_subscriptions(self):
-        subscriptions_path = self.data_folder / "subscriptions.json"
-        if not subscriptions_path.exists():
-            self.subscriptions_list = []
-            return
-        subscriptions_data = read_json(subscriptions_path)
+    def _load(self) -> List[Expense]:
+        if not self.path.exists():
+            return []
+        data = read_json(self.path)
         try:
-            self.subscriptions_list = [Expense.from_dict(sub) for sub in subscriptions_data]
+            return [Expense.from_dict(sub) for sub in data]
         except TypeError as e:
-            raise corrupt_file_error(subscriptions_path, e) from e
+            raise corrupt_file_error(self.path, e) from e
 
-    def get_subscriptions(self) -> List[Expense]:
-        if not self.subscriptions_list:
-            self.load_subscriptions()
-        return self.subscriptions_list
+    def _save(self, subscriptions: List[Expense]) -> None:
+        """Save the given subscriptions, keeping the current ones if saving fails."""
+        write_json(self.path, [sub.to_dict() for sub in subscriptions])
+        self.subscriptions = subscriptions
 
     def get_subscriptions_for_month(self, year: int, month: int) -> List[Expense]:
         """
@@ -53,7 +41,7 @@ class SubscriptionsManager:
         on the last day of the month if the month is too short.
         """
         charges = []
-        for i, sub in enumerate(self.get_subscriptions()):
+        for i, sub in enumerate(self.subscriptions):
             try:
                 start = datetime.strptime(sub.date, "%Y-%m-%d")
             except (TypeError, ValueError) as e:
@@ -67,53 +55,42 @@ class SubscriptionsManager:
                 charges.append(replace(sub, date=f"{year:04d}-{month:02d}-{day:02d}"))
         return charges
 
-    @staticmethod
-    def _parse_start_date(date: str) -> str:
-        try:
-            return parse_datetime(date).strftime("%Y-%m-%d")
-        except ValueError as e:
-            raise ExCalError(str(e)) from e
-
-    def add_subscription(self, amount: float, category: str, description: str, date: str):
-        amount = validate_amount(amount)
-        category = self.categoryManager.match_category_name(category)
-        
-        subscription = Expense(
-            amount=amount,
-            category=category,
-            description=description,
-            date=self._parse_start_date(date)
-        )
-        self.save_subscriptions([*self.subscriptions_list, subscription])
+    def add_subscription(self, amount: float, category: str, description: str, date: str) -> None:
+        subscription = self._build(amount, category, description, date)
+        self._save([*self.subscriptions, subscription])
         print(f"Added subscription: {subscription}")
 
-    def list_subscriptions(self):
+    def list_subscriptions(self) -> None:
         print("Subscriptions:")
-        for i, subscription in enumerate(self.subscriptions_list):
+        for i, subscription in enumerate(self.subscriptions):
             subscription.print_expense_line(i)
 
-    def update_subscription(self, index: int, amount: float, category: str, description: str, date: str):
-        if index < 0 or index >= len(self.subscriptions_list):
-            raise ExCalError(f"Subscription with index {index} does not exist.")
-
-        amount = validate_amount(amount)
-        category = self.categoryManager.match_category_name(category)
-
-        subscription = Expense(
-            amount=amount,
-            category=category,
-            description=description,
-            date=self._parse_start_date(date)
-        )
-        subscriptions = self.subscriptions_list.copy()
+    def update_subscription(
+        self, index: int, amount: float, category: str, description: str, date: str
+    ) -> None:
+        self._check_index(index)
+        subscription = self._build(amount, category, description, date)
+        subscriptions = self.subscriptions.copy()
         subscriptions[index] = subscription
-        self.save_subscriptions(subscriptions)
+        self._save(subscriptions)
         print(f"Updated subscription: {subscription}")
 
-    def delete_subscription(self, index: int):
-        if index < 0 or index >= len(self.subscriptions_list):
-            raise ExCalError(f"Subscription with index {index} does not exist.")
-        subscriptions = self.subscriptions_list.copy()
+    def delete_subscription(self, index: int) -> None:
+        self._check_index(index)
+        subscriptions = self.subscriptions.copy()
         subscription = subscriptions.pop(index)
-        self.save_subscriptions(subscriptions)
+        self._save(subscriptions)
         print(f"Deleted subscription: {subscription}")
+
+    def _build(self, amount: float, category: str, description: str, date: str) -> Expense:
+        """Check what the user typed and build a subscription, dated on its start date."""
+        return Expense(
+            amount=validate_amount(amount),
+            category=self.category_manager.match_category_name(category),
+            description=description,
+            date=parse_datetime(date).strftime("%Y-%m-%d"),
+        )
+
+    def _check_index(self, index: int) -> None:
+        if not 0 <= index < len(self.subscriptions):
+            raise ExCalError(f"Subscription with index {index} does not exist.")

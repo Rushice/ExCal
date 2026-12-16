@@ -1,20 +1,10 @@
 import re
-from datetime import datetime
 
 import pytest
 
-import expense_tracker
 from errors import ExCalError
 
-
-@pytest.fixture(autouse=True)
-def fixed_now(monkeypatch):
-    class FixedDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return cls(2024, 3, 15)
-
-    monkeypatch.setattr(expense_tracker, "datetime", FixedDatetime)
+pytestmark = pytest.mark.usefixtures("fixed_now")
 
 
 @pytest.fixture
@@ -55,7 +45,7 @@ def test_unknown_category_is_rejected(view):
 
 
 def test_category_removed_from_the_config_can_still_be_found(view, tracker):
-    tracker.categoryManager.categories = []
+    tracker.category_manager.categories = []
     assert names(view("2024", "3", categories=["Food"])) == ["mar"]
 
 
@@ -69,7 +59,7 @@ def test_open_date_range_includes_saved_future_months(view):
 
 
 def test_date_range_skips_subscriptions_in_unsaved_future_months(view, tracker):
-    tracker.subscriptions_tracker.add_subscription(1, "Bills", "Gym", "2024-02-05")
+    tracker.subscriptions_manager.add_subscription(1, "Bills", "Gym", "2024-02-05")
     # February has no file, so it gets a charge. April and May have not started.
     assert names(view(from_date="2024-02-01", to_date="2024-05-31")) == ["Gym", "mar"]
 
@@ -79,7 +69,7 @@ def test_date_range_skips_subscriptions_in_unsaved_future_months(view, tracker):
     [
         ({"to_date": "2024-01-01"}, "--from"),
         ({"from_date": "2024-02-01", "to_date": "2024-01-01"}, "must not be after"),
-        ({"from_date": "2024-01-01", "inYear": "2024"}, "not both"),
+        ({"from_date": "2024-01-01", "year": "2024"}, "not both"),
         ({"from_date": "2024-13-01"}, "Invalid date"),
     ],
 )

@@ -2,18 +2,9 @@ from datetime import datetime
 
 import pytest
 
-import datetime_parser
 from datetime_parser import parse_datetime
 
-
-@pytest.fixture(autouse=True)
-def fixed_now(monkeypatch):
-    class FixedDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return cls(2024, 3, 15)
-
-    monkeypatch.setattr(datetime_parser, "datetime", FixedDatetime)
+pytestmark = pytest.mark.usefixtures("fixed_now")
 
 
 @pytest.mark.parametrize(

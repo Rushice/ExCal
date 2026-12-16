@@ -142,8 +142,5 @@ class Config:
         """The goal for each budget bracket, as a percentage of salary."""
         return self._goals.copy()
 
-    def reload(self):
-        self._load_config()
-
     def __repr__(self):
         return f"Config(data_folder='{self.data_folder}', categories={self.categories})"

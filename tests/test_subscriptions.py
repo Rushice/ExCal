@@ -11,7 +11,7 @@ JAN = datetime(2024, 1, 1)
 
 @pytest.fixture
 def subscriptions(tracker):
-    manager = tracker.subscriptions_tracker
+    manager = tracker.subscriptions_manager
     manager.add_subscription(98, "Bills", "Gym", "2023-07-05")
     return manager
 
@@ -25,7 +25,7 @@ def test_month_changes_do_not_leak_into_subscriptions(tracker, subscriptions, da
     tracker.get_expenses(JAN)[0].amount = 1
     tracker.delete_expense(0, "2024", "1")
 
-    assert [(s.description, s.amount) for s in subscriptions.get_subscriptions()] == [("Gym", 98)]
+    assert [(s.description, s.amount) for s in subscriptions.subscriptions] == [("Gym", 98)]
     subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
     assert saved(data_dir) == ["Gym", "Music"]
 
@@ -76,7 +76,7 @@ def test_failed_save_keeps_old_subscriptions(subscriptions, data_dir, monkeypatc
         subscriptions.delete_subscription(0)
 
     assert saved(data_dir) == ["Gym"]
-    assert [s.description for s in subscriptions.get_subscriptions()] == ["Gym"]
+    assert [s.description for s in subscriptions.subscriptions] == ["Gym"]
 
 
 @pytest.mark.parametrize(
@@ -89,21 +89,21 @@ def test_failed_save_keeps_old_subscriptions(subscriptions, data_dir, monkeypatc
     ],
 )
 def test_new_month_includes_only_started_subscriptions(tracker, start, month, expected):
-    tracker.subscriptions_tracker.add_subscription(98, "Bills", "Gym", start)
+    tracker.subscriptions_manager.add_subscription(98, "Bills", "Gym", start)
     assert [e.date for e in tracker.get_expenses(month)] == expected
 
 
 def test_existing_month_is_not_changed_by_new_subscriptions(make_tracker):
     tracker = make_tracker()
     tracker.add_expense(7, "Food", "lunch", "2024-01-05")
-    tracker.subscriptions_tracker.add_subscription(98, "Bills", "Gym", "2023-07-05")
+    tracker.subscriptions_manager.add_subscription(98, "Bills", "Gym", "2023-07-05")
     assert [e.description for e in make_tracker().get_expenses(JAN)] == ["lunch"]
 
 
 def test_start_date_is_normalised_and_validated(tracker, data_dir):
-    manager = tracker.subscriptions_tracker
+    manager = tracker.subscriptions_manager
     manager.add_subscription(98, "Bills", "Gym", "2023/7/5")
-    assert manager.get_subscriptions()[0].date == "2023-07-05"
+    assert manager.subscriptions[0].date == "2023-07-05"
     with pytest.raises(ExCalError, match="Invalid date"):
         manager.add_subscription(98, "Bills", "Bad", "2023-13-01")
     with pytest.raises(ExCalError, match="Invalid date"):
@@ -118,5 +118,5 @@ def test_undated_subscription_gives_a_clear_error(make_tracker, data_dir):
     tracker = make_tracker()
     with pytest.raises(ExCalError, match="invalid start date"):
         tracker.get_expenses(JAN)
-    tracker.subscriptions_tracker.update_subscription(0, 98, "Bills", "Gym", "2023-07-05")
+    tracker.subscriptions_manager.update_subscription(0, 98, "Bills", "Gym", "2023-07-05")
     assert [e.date for e in tracker.get_expenses(JAN)] == ["2024-01-05"]
