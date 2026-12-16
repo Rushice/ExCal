@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Set, Tuple
 from amount import validate_amount
 from category import BudgetBracket
-from category_manager import CategoryManager
+from category_manager import CategoryManager, match_name
 from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError
@@ -90,9 +90,7 @@ class ExpenseTracker:
         date = dt.strftime("%Y-%m-%d")
         amount = validate_amount(amount)
 
-        categoryObj = self.categoryManager.get_category(category)
-        if categoryObj is None:
-            raise ExCalError(f"Category {category} does not exist")
+        category = self.categoryManager.match_category_name(category)
 
         expenses = self.get_expenses(dt)
         if expenses is None:
@@ -101,14 +99,14 @@ class ExpenseTracker:
 
         expense = Expense(
             amount,
-            categoryObj.name,
+            category,
             description,
             date,
         )
 
         expenses.append(expense)
         self.save_expenses(dt)
-        print(f"\n✓ Expense added successfully!")
+        print(f"\n✓ Added {self._money(amount)} to {category}")
 
     def delete_expense(self, expense_id: int, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
         if inYear is not None and inMonth is None:
@@ -415,9 +413,6 @@ class ExpenseTracker:
         Categories that are only used by the given expenses are accepted too, so
         that expenses can still be found after their category leaves the config.
         """
-        known = {c.name.casefold() for c in self.categoryManager.categories}
-        known.update(e.category.casefold() for e in expenses)
-        for name in names:
-            if name.casefold() not in known:
-                raise ExCalError(f"Category {name} does not exist")
-        return {name.casefold() for name in names}
+        known = [c.name for c in self.categoryManager.categories]
+        known += [e.category for e in expenses]
+        return {match_name(name, known).casefold() for name in names}

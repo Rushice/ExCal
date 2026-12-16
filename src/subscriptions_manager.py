@@ -76,13 +76,11 @@ class SubscriptionsManager:
 
     def add_subscription(self, amount: float, category: str, description: str, date: str):
         amount = validate_amount(amount)
-        categoryObj = self.categoryManager.get_category(category)
-        if categoryObj is None:
-            raise ExCalError(f"Category '{category}' is not defined in the configuration.")
+        category = self.categoryManager.match_category_name(category)
         
         subscription = Expense(
             amount=amount,
-            category=categoryObj.name,
+            category=category,
             description=description,
             date=self._parse_start_date(date)
         )
@@ -99,13 +97,11 @@ class SubscriptionsManager:
             raise ExCalError(f"Subscription with index {index} does not exist.")
 
         amount = validate_amount(amount)
-        categoryObj = self.categoryManager.get_category(category)
-        if categoryObj is None:
-            raise ExCalError(f"Category '{category}' is not defined in the configuration.")
+        category = self.categoryManager.match_category_name(category)
 
         subscription = Expense(
             amount=amount,
-            category=categoryObj.name,
+            category=category,
             description=description,
             date=self._parse_start_date(date)
         )
