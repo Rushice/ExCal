@@ -32,7 +32,6 @@ class SubscriptionsManager:
     def load_subscriptions(self):
         subscriptions_path = self.data_folder / "subscriptions.json"
         if not subscriptions_path.exists():
-            print(f"No subscriptions file found at {subscriptions_path}. Starting with an empty list.")
             self.subscriptions_list = []
             return
         subscriptions_data = read_json(subscriptions_path)

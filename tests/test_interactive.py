@@ -1,0 +1,120 @@
+import json
+
+import pytest
+
+import config
+import main
+
+
+@pytest.fixture
+def repl(tmp_path, monkeypatch, capsys):
+    """Type lines into interactive mode and return what it printed to stdout and stderr."""
+    (tmp_path / "config.toml").write_text(
+        "dataFolder = 'data'\n[categories]\nneeds = ['Food']\nwants = ['Fun']\n"
+    )
+    monkeypatch.setattr(config, "app_folder", lambda: tmp_path)
+
+    def run(*lines, argv=()):
+        remaining = iter(lines)
+
+        def fake_input(prompt):
+            line = next(remaining, EOFError)
+            if isinstance(line, str):
+                return line
+            if line in (EOFError, KeyboardInterrupt):
+                raise line()
+            line()  # A function to run between commands
+            return ""
+
+        monkeypatch.setattr("builtins.input", fake_input)
+        main.main(list(argv))
+        assert next(remaining, None) is None, "stopped before reading every line"
+        return capsys.readouterr()
+
+    return run
+
+
+def test_commands_share_data(repl, tmp_path):
+    out, err = repl(
+        'add 12.50 Food "Mom\'s lunch" -d 2024-01-02',
+        "add 5 Fun Game -d 2024-01-03",
+        "delete 1 -y 2024 -m 1",
+        "view -y 2024 -m 1",
+        "exit",
+    )
+    assert "Mom's lunch" in out
+    assert "Total Expenses: $12.50" in out
+    assert err == ""
+    saved = json.loads((tmp_path / "data" / "2024-01").read_text())
+    assert [e["description"] for e in saved["expenses"]] == ["Mom's lunch"]
+
+
+@pytest.mark.parametrize(
+    "line, message",
+    [
+        ("add 5 Nope x", "Category Nope does not exist"),
+        ("add lots Food x", "invalid float value"),
+        ("add 5", "required"),
+        ("nonsense", "invalid choice"),
+        ("add 5 Food Mom's", "Unmatched quote"),
+    ],
+)
+def test_mistakes_do_not_end_the_session(repl, line, message):
+    out, err = repl(line, "categories")
+    assert message in err
+    assert "- Food (needs)" in out
+
+
+def test_new_subscription_shows_in_a_month_already_viewed(repl):
+    out, _ = repl(
+        "view -y 2024 -m 1",
+        "subscriptions add 10 Fun Music 2023-05-01",
+        "view -y 2024 -m 1",
+    )
+    assert out.index("No expenses recorded yet.") < out.index("Total Expenses: $10.00")
+
+
+def test_changes_from_another_window_are_kept(repl, tmp_path):
+    path = tmp_path / "data" / "2024-01"
+
+    def add_elsewhere():
+        data = json.loads(path.read_text())
+        data["expenses"].append({**data["expenses"][0], "description": "elsewhere"})
+        path.write_text(json.dumps(data))
+
+    repl("add 1 Food a -d 2024-01-02", add_elsewhere, "add 1 Food b -d 2024-01-03")
+    saved = json.loads(path.read_text())
+    assert [e["description"] for e in saved["expenses"]] == ["a", "elsewhere", "b"]
+
+
+@pytest.mark.parametrize("last", ["exit", "quit", " exit ", EOFError])
+def test_ways_to_leave(repl, last):
+    assert repl("", KeyboardInterrupt, last).err == ""
+
+
+@pytest.mark.parametrize(
+    "line, expected",
+    [("help", "subscriptions"), ("help add", "--date"), ("help subscriptions add", "start date")],
+)
+def test_help(repl, line, expected):
+    out, _ = repl(line, "exit")
+    assert "usage:" in out
+    assert expected in out
+    assert "--interactive" not in out
+
+
+def test_broken_config_is_reported_before_the_prompt(repl, tmp_path):
+    (tmp_path / "config.toml").write_text("")
+    with pytest.raises(ValueError, match="dataFolder must be set"):
+        repl("exit")
+
+
+@pytest.mark.parametrize("argv", [[], ["-i"]])
+def test_starts_with_no_command_or_the_flag(repl, argv):
+    assert "ExCal interactive mode" in repl("exit", argv=argv).out
+
+
+def test_a_command_runs_once_without_a_prompt(repl):
+    out = repl(argv=["categories"]).out
+    assert "- Food (needs)" in out
+    assert "interactive mode" not in out
