@@ -1,4 +1,5 @@
 import argparse
+import io
 import sys
 from typing import Optional
 
@@ -175,7 +176,15 @@ def main(argv: Optional[list[str]] = None) -> None:
         run_command(args, parser)
 
 
+def allow_any_output() -> None:
+    """Show '?' for characters the output can't encode, instead of crashing after a save."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
+
+
 if __name__ == "__main__":
+    allow_any_output()
     try:
         main()
     except ExCalError as e:

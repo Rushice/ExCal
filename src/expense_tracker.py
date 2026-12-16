@@ -1,5 +1,6 @@
 from builtins import ValueError, print
 import os
+import re
 from datetime import datetime
 from typing import Dict, List, Optional, Set, Tuple
 from amount import validate_amount
@@ -8,10 +9,13 @@ from category_manager import CategoryManager, match_name
 from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError
-from expense import Expense
+from expense import Expense, check_number
 from storage import corrupt_file_error, read_json, write_json
 from subscriptions_manager import SubscriptionsManager
 
+
+# The name of a month's data file, such as 2026-03
+MONTH_FILE = re.compile(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])")
 
 # The ways expenses can be sorted. Ties are broken by date.
 SORT_KEYS = {
@@ -45,7 +49,10 @@ class ExpenseTracker:
 
         data = read_json(path)
         try:
-            salary = data.get("salary", 0)
+            salary = data.get("salary")
+            if salary is None:
+                salary = 0
+            check_number("salary", salary)
             expenseList = [Expense.from_dict(e) for e in data.get("expenses", [])]
         except (AttributeError, TypeError) as e:
             raise corrupt_file_error(path, e) from e
@@ -106,7 +113,7 @@ class ExpenseTracker:
 
         expenses.append(expense)
         self.save_expenses(dt)
-        print(f"\n✓ Added {self._money(amount)} to {category}")
+        print(f"\n✓ Added {self._money(amount)} to {category} on {date}")
 
     def delete_expense(self, expense_id: int, inYear: Optional[str] = None, inMonth: Optional[str] = None) -> None:
         if inYear is not None and inMonth is None:
@@ -363,18 +370,21 @@ class ExpenseTracker:
             raise ExCalError("--from must not be after --to")
 
         self._warn_missing_months(start, end or datetime.now())
-        months = self._reportable_months(start, end or datetime(9999, 12, 31))
+        months = self._reportable_months(start, end or datetime.max)
         return months, start.strftime("%Y-%m-%d"), end and end.strftime("%Y-%m-%d")
 
     def _reportable_months(self, start: datetime, end: datetime) -> List[datetime]:
         """The months from start to end, leaving out future ones that have no file."""
         now = datetime.now()
-        return [m for m in self._months_between(start, end) if m <= now or self._has_file(m)]
+        first = datetime(start.year, start.month, 1)
+        future = [m for m in self._saved_months() if m > now and first <= m <= end]
+        return self._months_between(start, min(end, now)) + future
 
     def _warn_missing_months(self, start: datetime, end: datetime) -> None:
         """Warn about the months from start to end that have no file."""
         now = datetime.now()
-        missing = [m for m in self._months_between(start, end) if not self._has_file(m)]
+        saved = set(self._saved_months())
+        missing = [m for m in self._months_between(start, end) if m not in saved]
         started = [m for m in missing if m <= now]
         future = [m for m in missing if m > now]
         if started:
@@ -397,8 +407,12 @@ class ExpenseTracker:
             for run in runs
         )
 
-    def _has_file(self, month: datetime) -> bool:
-        return os.path.exists(os.path.join(self.data_folder, month.strftime("%Y-%m")))
+    def _saved_months(self) -> List[datetime]:
+        """The months that have a file, in order."""
+        if not os.path.isdir(self.data_folder):
+            return []
+        names = sorted(n for n in os.listdir(self.data_folder) if MONTH_FILE.fullmatch(n))
+        return [datetime(int(name[:4]), int(name[5:]), 1) for name in names]
 
     @staticmethod
     def _months_between(start: datetime, end: datetime) -> List[datetime]:

@@ -162,3 +162,14 @@ def test_single_month_reports_do_not_warn(view, tracker, capsys):
     tracker.view_all_expenses("2024", "2")
     tracker.view_summary("2024", "2")
     assert "Warning" not in capsys.readouterr().out
+
+
+def test_other_files_in_the_data_folder_are_ignored(view, data_dir):
+    for name in ("2024-13", "2024-7", "2025-01.bak", "notes"):
+        (data_dir / name).write_text("not a month file")
+    assert names(view(from_date="2024-01-15")) == ["jan-b", "mar", "jun"]
+
+
+def test_range_starting_in_a_saved_future_month(view):
+    assert names(view(from_date="2024-06-01")) == ["jun"]
+    assert names(view(from_date="2024-06-02")) == []

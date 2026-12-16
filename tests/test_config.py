@@ -53,6 +53,8 @@ def test_reload_replaces_categories(write_config):
         ("dataFolder = 'd'\ncategories = ['Food']\n", "must be a \\[categories\\] table"),
         ("dataFolder = 'd'\n[categories]\nneed = ['Food']\n", "Unknown budget bracket 'need'"),
         ("dataFolder = 'd'\n[categories]\nneeds = 'Food'\n", "must be a list"),
+        ("dataFolder = 'd'\n[categories]\nneeds = ['Food']\nwants = ['food']\n", "more than once"),
+        ("dataFolder = 'd'\n[categories]\nneeds = ['Food', ' ']\n", "no name"),
         ("dataFolder = 'config.toml'\n", "Could not create data folder"),
         ("dataFolder = \n", "Invalid TOML"),
     ],
