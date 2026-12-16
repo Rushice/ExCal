@@ -1,11 +1,11 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 import json
+from typing import Optional
 
 
 @dataclass
 class Expense:
-    index: int
     amount: float
     category: str
     description: str
@@ -20,3 +20,6 @@ class Expense:
     @classmethod
     def from_dict(cls, data: dict) -> Expense:
         return cls(**data)
+
+    def print_expense_line(self, index: int):
+        print(f"{index:<5} {self.date:<12} {self.category:<20} ${self.amount:<10,.2f} {self.description}")

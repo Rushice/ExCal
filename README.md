@@ -4,117 +4,104 @@
 
 ## Features
 - Add expenses with amount, category, description, and date
-- View all expenses in a formatted table
-- Filter expenses by category (soon)
-- Filter expenses by date range (soon)
+- View expenses for a month or a whole year in a formatted table
 - Delete expenses by ID
-- Generate summaries (monthly, yearly, all-time) (soon)
-- Category-wise breakdown with percentages (soon)
+- Track your salary for each month
+- Summarise expenses against salary for a month or a whole year
+- Track subscriptions, which are added to each new month from their start date
 - Data persistence using JSON
-- Interactive mode for easy use
-- Command-line mode for quick operations
 
-## Requirements
-
-To run from source:
-- Python 3.8 or higher
-- [uv](https://docs.astral.sh/uv/getting-started/installation/)
-
-No requirements for prebuilt binaries.
+Planned:
+- Interactive mode
+- Filter expenses by category or date range
+- Category-wise breakdown with percentages
 
 ## Installation
 
 ### Prebuilt binaries (recommended)
 
-Download the binary for your platform from the [latest release](https://github.com/username/excal/releases/latest):
+These have no other requirements. Download the zip for your platform from the [latest release](https://github.com/Rushice/ExCal/releases/latest):
 
 | Platform | File |
 |----------|------|
-| Linux | `excal-linux` |
-| macOS | `excal-macos` |
-| Windows | `excal-windows.exe` |
+| Linux | `excal-linux.zip` |
+| macOS | `excal-macos.zip` |
+| Windows | `excal-windows.exe.zip` |
+
+Extract it and keep `config.toml` in the same folder as the binary.
 
 **Linux / macOS** — make it executable and run:
 ```bash
-chmod +x excal-*
-./excal-linux        # or excal-macos
+chmod +x excal-linux    # or excal-macos
+./excal-linux
 ```
 
-**Windows** — just run the `.exe`:
+**Windows** — run it from a terminal:
 ```
-excal-windows.exe
+.\excal-windows.exe
 ```
 
 ### Run from source
 
-Requires Python 3.8+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.14 or higher, which uv can install for you.
 
 ```bash
-git clone https://github.com/Rushice/excal.git
-cd excal
-uv run main.py
+git clone https://github.com/Rushice/ExCal.git
+cd ExCal
+./run.sh                  # or: uv run src/main.py
 ```
 
 ## Usage
 
-run excal to see all command options
-```
-usage: ExCal [-h] [-i] {add,delete,view} ...
+The examples below use `excal`. Replace it with your binary's name, or with `./run.sh` when running from source.
 
-Expense Tracker CLI - Manage your personal expenses
+| Command | What it does |
+|---------|--------------|
+| `excal add 45.50 Food "Lunch"` | Add an expense dated today |
+| `excal add 45.50 Food "Lunch" -d 2026-03-15` | Add an expense on another date |
+| `excal view` | View this month's expenses |
+| `excal view -y 2026 -m 3` | View another month |
+| `excal view -y 2026` | View a whole year |
+| `excal delete 5` | Delete expense 5 from this month |
+| `excal delete 5 -y 2026 -m 3` | Delete expense 5 from another month |
+| `excal salary` | View this month's salary |
+| `excal salary -a 4000` | Set this month's salary |
+| `excal summary` | Compare this month's expenses with your salary |
+| `excal summary -y 2026` | Summarise a whole year |
+| `excal categories` | List your categories |
+| `excal subscriptions list` | List your subscriptions |
+| `excal subscriptions add 98 Others "Gym" 2026-07-05` | Add a subscription with its start date |
+| `excal subscriptions update 0 105 Others "Gym" 2026-07-05` | Replace the details of subscription 0 |
+| `excal subscriptions delete 0` | Delete subscription 0 |
 
-positional arguments:
-  {add,delete,view}     Available commands
-    add                 Add a new expense
-    delete              Delete an expense
-    view                View all expenses
+Add `-h` to any command to see its options, for example `excal add -h`.
 
-options:
-  -h, --help            show this help message and exit
-  -i, --interactive     Run in interactive mode
+Expense IDs restart every month, so use the ID together with its month when deleting.
 
-Examples:
-  ExCal -i                                    # Interactive mode
-  ExCal add 45.50 "Food & Dining" "Lunch"     # Add expense
-  ExCal view                                  # View all expenses
-  ExCal view -c "Food & Dining"               # View by category
-  ExCal summary -p month                      # Monthly summary
-  ExCal delete 5                              # Delete expense by ID
-```
-
-use -h tag to see how the command is used 
-```
-./ExCal add -h
-usage: ExCal add [-h] [-d DATE] amount category description
-
-positional arguments:
-  amount
-  category
-  description
-
-options:
-  -h, --help            show this help message and exit
-  -d, --date DATE       YYYY-MM-DD, default: today
-```
+A month takes its subscriptions from your current list until you first add or delete an expense or set a salary in it. After that, changes to your subscriptions no longer affect that month.
 
 ## Configuration
 
-The release contains a config file `config.toml` which you can use to modify your data folder and categories:
+`config.toml` sets your data folder and categories:
 
 ```toml
 dataFolder = "expense-data"
 
-categories = [
-  "Food & Dining",
-  "Transportation",
-  "Shopping",
-  "Entertainment",
-  "Bills & Utilities",
-  "Healthcare",
-  "Education",
-  "Travel",
-  "Other"
-]
+[categories]
+needs = ["Food", "Transportation", "Bills", "Healthcare", "Education"]
+wants = ["Treats", "Shopping", "Entertainment", "Travel", "Others"]
+savings = ["Investments"]
+```
+
+- `dataFolder` is relative to the folder containing `config.toml`, unless you give a full path.
+- Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
+- ExCal looks for `config.toml` next to the binary (or in the project folder when running from source), then in the current folder.
+
+## Development
+
+Run the tests with:
+```bash
+uv run pytest
 ```
 
 ## Contributing
