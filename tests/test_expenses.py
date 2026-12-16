@@ -67,7 +67,7 @@ def test_failed_save_keeps_old_data_and_reports_no_success(
     with pytest.raises(ExCalError, match="disk full"):
         tracker.set_salary(100, "2024", "1")
 
-    assert "success" not in capsys.readouterr().out
+    assert "✓" not in capsys.readouterr().out
     assert (data_dir / "2024-01").read_bytes() == before
     assert [p.name for p in data_dir.iterdir()] == ["2024-01"]
     assert descriptions(tracker) == ["kept"]
