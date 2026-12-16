@@ -141,3 +141,8 @@ def test_missing_salary_counts_as_zero(tracker, data_dir):
 def test_add_shows_the_date_it_used(tracker, capsys):
     tracker.add_expense(5, "Food", "x", "2024/1/2")
     assert "✓ Added $5.00 to Food on 2024-01-02" in capsys.readouterr().out
+
+
+def test_salary_message_shows_both_amounts_as_money(tracker, capsys):
+    tracker.set_salary(4000, "2024", "1")
+    assert "✓ Salary set from $0.00 to $4,000.00 for 2024-01" in capsys.readouterr().out

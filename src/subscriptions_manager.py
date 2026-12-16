@@ -10,6 +10,7 @@ from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError
 from expense import Expense
+from reports import format_money
 from storage import corrupt_file_error, read_json, write_json
 
 
@@ -58,9 +59,12 @@ class SubscriptionsManager:
     def add_subscription(self, amount: float, category: str, description: str, date: str) -> None:
         subscription = self._build(amount, category, description, date)
         self._save([*self.subscriptions, subscription])
-        print(f"Added subscription: {subscription}")
+        print(f"✓ Added subscription {self._describe(subscription)}")
 
     def list_subscriptions(self) -> None:
+        if not self.subscriptions:
+            print("No subscriptions yet.")
+            return
         print("Subscriptions:")
         for i, subscription in enumerate(self.subscriptions):
             subscription.print_expense_line(i)
@@ -73,14 +77,21 @@ class SubscriptionsManager:
         subscriptions = self.subscriptions.copy()
         subscriptions[index] = subscription
         self._save(subscriptions)
-        print(f"Updated subscription: {subscription}")
+        print(f"✓ Updated subscription {self._describe(subscription)}")
 
     def delete_subscription(self, index: int) -> None:
         self._check_index(index)
         subscriptions = self.subscriptions.copy()
         subscription = subscriptions.pop(index)
         self._save(subscriptions)
-        print(f"Deleted subscription: {subscription}")
+        print(f"✓ Deleted subscription {self._describe(subscription)}")
+
+    @staticmethod
+    def _describe(subscription: Expense) -> str:
+        return (
+            f"{subscription.description}: {format_money(subscription.amount)} "
+            f"in {subscription.category}, starting {subscription.date}"
+        )
 
     def _build(self, amount: float, category: str, description: str, date: str) -> Expense:
         """Check what the user typed and build a subscription, dated on its start date."""

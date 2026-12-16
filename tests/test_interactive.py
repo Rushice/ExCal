@@ -118,3 +118,13 @@ def test_a_command_runs_once_without_a_prompt(repl):
     out = repl(argv=["categories"]).out
     assert "- Food (needs)" in out
     assert "interactive mode" not in out
+
+
+def test_subscriptions_alone_lists_them(repl):
+    out, _ = repl(
+        "subscriptions",
+        "subscriptions add 10 Fun Music 2023-05-01",
+        "subscriptions",
+    )
+    assert "No subscriptions yet." in out
+    assert out.count("Music") == 2  # The added message, then the list

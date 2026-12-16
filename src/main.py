@@ -88,7 +88,7 @@ Examples:
     subscription_add_parser.add_argument("date", type=str, help="Subscription start date (YYYY-MM-DD)")
 
     # List Subscriptions
-    subscription_subparser.add_parser("list", help="List all subscription expenses")
+    subscription_subparser.add_parser("list", help="List all subscription expenses (the default)")
 
     # Update Subscription
     subscription_update_parser = subscription_subparser.add_parser("update", help="Update a subscription expense")
@@ -144,7 +144,7 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
                     subscription_manager.add_subscription(
                         args.amount, args.category, args.description, args.date
                     )
-                case "list":
+                case "list" | None:
                     subscription_manager.list_subscriptions()
                 case "update":
                     subscription_manager.update_subscription(
