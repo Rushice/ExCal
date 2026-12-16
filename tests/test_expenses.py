@@ -107,3 +107,37 @@ def test_salary_rejects_bad_amounts(tracker, data_dir, amount):
 def test_salary_can_be_zero(tracker, data_dir):
     tracker.set_salary(0, "2024", "1")
     assert json.loads((data_dir / "2024-01").read_text())["salary"] == 0
+
+
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        ('{"salary": "4000", "expenses": []}', "salary must be a number"),
+        ('{"salary": true, "expenses": []}', "salary must be a number"),
+        ('{"expenses": [{"amount": "5", "category": "Food", "description": "x", "date": "2024-01-01"}]}',
+         "amount must be a number"),
+        ('{"expenses": [{"amount": 5, "category": null, "description": "x", "date": "2024-01-01"}]}',
+         "category must be text"),
+        ('{"expenses": [{"amount": 5, "category": "Food", "description": "x", "date": 5}]}',
+         "date must be text"),
+    ],
+)
+def test_wrong_types_are_reported_as_corrupt(tracker, data_dir, content, reason):
+    path = data_dir / "2024-01"
+    path.write_text(content)
+    with pytest.raises(ExCalError, match=f"corrupt.*{reason}"):
+        tracker.get_expenses(JAN)
+    with pytest.raises(ExCalError, match="corrupt"):
+        tracker.add_expense(5, "Food", "x", "2024-01-02")
+    assert path.read_text() == content
+
+
+def test_missing_salary_counts_as_zero(tracker, data_dir):
+    (data_dir / "2024-01").write_text('{"salary": null, "expenses": []}')
+    tracker.set_salary(5, "2024", "1")
+    assert tracker.get_salary(JAN) == 5
+
+
+def test_add_shows_the_date_it_used(tracker, capsys):
+    tracker.add_expense(5, "Food", "x", "2024/1/2")
+    assert "✓ Added $5.00 to Food on 2024-01-02" in capsys.readouterr().out

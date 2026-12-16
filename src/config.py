@@ -84,6 +84,7 @@ class Config:
             )
 
         categories = []
+        seen = set()
         for name, items in table.items():
             try:
                 bracket = BudgetBracket(name)
@@ -93,7 +94,14 @@ class Config:
                 ) from e
             if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
                 raise ExCalError(f"'{name}' in {self.config_path} must be a list of category names")
-            categories.extend(Category(item, bracket) for item in items)
+            for item in items:
+                key = item.strip().casefold()  # Categories are matched ignoring case
+                if not key:
+                    raise ExCalError(f"'{name}' in {self.config_path} has a category with no name")
+                if key in seen:
+                    raise ExCalError(f"Category '{item}' is listed more than once in {self.config_path}")
+                seen.add(key)
+                categories.append(Category(item, bracket))
         return categories
 
     def _parse_goals(self, config_data: dict) -> Dict[BudgetBracket, float]:

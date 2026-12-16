@@ -125,8 +125,15 @@ wants = 30
 
 - `dataFolder` is relative to the folder containing `config.toml`, unless you give a full path.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
+- Each category needs a name and can only be listed once, across all groups. Case is ignored, so `Food` and `food` count as the same category.
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
 - ExCal looks for `config.toml` next to the binary (or in the project folder when running from source), then in the current folder.
+
+If something in `config.toml` is wrong, ExCal stops with an error saying what to fix, and your data is not touched:
+
+```
+Error: Category 'food' is listed more than once in /path/to/config.toml
+```
 
 ## Development
 

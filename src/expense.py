@@ -4,6 +4,12 @@ import json
 from typing import Optional
 
 
+def check_number(name: str, value: object) -> None:
+    """Raise TypeError if a saved value is not a number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be a number, not {value!r}")
+
+
 @dataclass
 class Expense:
     amount: float
@@ -19,7 +25,14 @@ class Expense:
 
     @classmethod
     def from_dict(cls, data: dict) -> Expense:
-        return cls(**data)
+        """Build an expense from saved data, raising TypeError if it is malformed."""
+        expense = cls(**data)
+        check_number("amount", expense.amount)
+        for name in ("category", "description", "date"):
+            value = getattr(expense, name)
+            if not isinstance(value, str):
+                raise TypeError(f"{name} must be text, not {value!r}")
+        return expense
 
     def print_expense_line(self, index: int):
         print(f"{index:<5} {self.date:<12} {self.category:<20} ${self.amount:<10,.2f} {self.description}")

@@ -8,7 +8,7 @@ def parse_datetime(date_input: str) -> datetime:
     Supports:
     - Single number: day (uses current year/month)
     - Two numbers: month and day (uses current year)
-    - Three numbers: year, month, day
+    - Three numbers: four-digit year, month, day
     - Delimiters: -, /, .
 
     Args:
@@ -57,15 +57,16 @@ def parse_datetime(date_input: str) -> datetime:
                 month = int(parts[1])
                 day = int(parts[2])
 
-                if year < 100:
-                    year = 2000 + year
+                # Shorter years are ambiguous: 16/12/26 could be 2016 or 2026
+                if not 1000 <= year <= 9999:
+                    raise ValueError(f"Invalid year: {year}")
 
                 return datetime(year, month, day)
 
             case _:
                 raise ValueError(f"Invalid date format: {date_input}")
 
-    except (ValueError, TypeError) as e:
+    except (ValueError, TypeError, OverflowError) as e:
         raise ValueError(
             f"Invalid date: {date_input}. Use formats like YYYY-MM-DD, MM-DD, or DD"
         ) from e
