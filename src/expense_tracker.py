@@ -3,6 +3,7 @@ import os
 from datetime import datetime
 from typing import Dict, List, Optional, Set, Tuple
 from amount import validate_amount
+from category import BudgetBracket
 from category_manager import CategoryManager
 from config import Config
 from datetime_parser import parse_datetime
@@ -24,6 +25,7 @@ SORT_KEYS = {
 class ExpenseTracker:
     def __init__(self, config: Config, subscriptionsTracker: SubscriptionsManager, categoryManager: CategoryManager):
         self.data_folder = config.data_folder
+        self.goals = config.goals
         self.subscriptions_tracker = subscriptionsTracker
         self.categoryManager = categoryManager
         # Expenses map is a Dict mapping the Expense Date to the list of expenses
@@ -206,16 +208,71 @@ class ExpenseTracker:
         label, months = self._parse_period(inYear, inMonth)
         summary_expense_list = [e for m in months for e in self.get_expenses(m)]
 
-        if not summary_expense_list:
+        total_expenses = sum(e.amount for e in summary_expense_list)
+        salary = sum(self.get_salary(m) or 0 for m in months)
+        if not summary_expense_list and not salary:
             print(f"\nNo expenses recorded for {label}.")
             return
 
-        total_expenses = sum(e.amount for e in summary_expense_list)
-        salary = sum(self.get_salary(m) or 0 for m in months)
         print(f"\nSummary for {label}:")
         print(f"Total Expenses: ${total_expenses:,.2f}")
         print(f"Salary: ${salary:,.2f}")
-        print(f"Remaining Budget: ${salary - total_expenses:,.2f}")
+        print(f"Remaining Budget: {self._money(salary - total_expenses)}")
+        self._print_breakdown(summary_expense_list, total_expenses, salary)
+
+    def _print_breakdown(self, expenses: List[Expense], total: float, salary: float) -> None:
+        """
+        Print the total of each budget bracket and its categories, largest category first.
+
+        With a salary, the remaining budget counts as savings and each bracket is
+        compared with its goal. Without one, only shares of the expenses are shown.
+        """
+        # Always show every bracket, so that an empty one is visible
+        brackets: Dict[str, Dict[str, float]] = {bracket: {} for bracket in BudgetBracket}
+        for expense in expenses:
+            category = self.categoryManager.get_category(expense.category)
+            bracket = category.budget_bracket if category else "not in config"
+            amounts = brackets.setdefault(bracket, {})
+            amounts[expense.category] = amounts.get(expense.category, 0) + expense.amount
+
+        base = salary or total
+        header = f"\n{'Category':<24} {'Amount':>14} {'% of salary' if salary else '% of expenses':>14}"
+        if salary:
+            header += f" {'Goal':>7}  Compared with goal"
+        print(header)
+        print("-" * (82 if salary else 54))
+
+        for bracket, amounts in brackets.items():
+            rows = sorted(amounts.items(), key=lambda item: (-item[1], item[0]))
+            if salary and bracket == BudgetBracket.SAVINGS:
+                rows.append(("Remaining budget", salary - total))
+
+            bracket_total = sum(amount for _, amount in rows)
+            line = self._breakdown_line(bracket.capitalize(), bracket_total, base)
+            if salary and bracket in self.goals:
+                goal = self.goals[bracket]
+                line += f" {f'{goal:g}%':>7}  {self._compare_with_goal(bracket, bracket_total, salary * goal / 100)}"
+            print(line)
+            for name, amount in rows:
+                print(self._breakdown_line(f"  {name}", amount, base))
+
+    def _breakdown_line(self, name: str, amount: float, base: float) -> str:
+        return f"{name:<24} {self._money(amount):>14} {f'{amount / base:.1%}':>14}"
+
+    def _compare_with_goal(self, bracket: str, amount: float, goal: float) -> str:
+        """Needs and wants are limits to stay under, while savings is a target to reach."""
+        difference = round(amount - goal, 2)
+        if difference == 0:
+            return "on target"
+        if bracket == BudgetBracket.SAVINGS:
+            word = "above" if difference > 0 else "short"
+        else:
+            word = "over" if difference > 0 else "left"
+        return f"{self._money(abs(difference))} {word}"
+
+    @staticmethod
+    def _money(amount: float) -> str:
+        return f"{'-' if amount < 0 else ''}${abs(amount):,.2f}"
 
     def print_expense_line(self, id: int, date: Optional[str] = None) -> None:
         dt = self._validate_date(date)

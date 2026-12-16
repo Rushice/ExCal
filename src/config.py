@@ -1,12 +1,16 @@
+import math
 import sys
 import tomllib
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from category import BudgetBracket, Category
 from errors import ExCalError
 
 CONFIG_NAME = "config.toml"
+
+# Percentages of salary. Savings gets whatever the other goals leave.
+DEFAULT_GOALS = {BudgetBracket.NEEDS: 50, BudgetBracket.WANTS: 30}
 
 
 def app_folder() -> Path:
@@ -33,6 +37,7 @@ class Config:
         self.config_path = Path(config_path) if config_path else find_config()
         self._data_folder: str = ""
         self._categories: List[Category] = []
+        self._goals: Dict[BudgetBracket, float] = {}
         self._load_config()
 
     def _load_config(self):
@@ -49,6 +54,7 @@ class Config:
 
         data_folder = self._parse_data_folder(config_data)
         categories = self._parse_categories(config_data)
+        goals = self._parse_goals(config_data)
 
         if not data_folder.exists():
             print(f"Creating data folder {data_folder}")
@@ -59,6 +65,7 @@ class Config:
 
         self._data_folder = str(data_folder)
         self._categories = categories
+        self._goals = goals
 
     def _parse_data_folder(self, config_data: dict) -> Path:
         value = config_data.get("dataFolder")
@@ -89,6 +96,31 @@ class Config:
             categories.extend(Category(item, bracket) for item in items)
         return categories
 
+    def _parse_goals(self, config_data: dict) -> Dict[BudgetBracket, float]:
+        table = config_data.get("goals", {})
+        if not isinstance(table, dict):
+            raise ExCalError(f"goals in {self.config_path} must be a [goals] table")
+
+        goals = dict(DEFAULT_GOALS)
+        for name, value in table.items():
+            if name not in DEFAULT_GOALS:
+                raise ExCalError(
+                    f"Unknown goal '{name}' in {self.config_path}. Use {', '.join(DEFAULT_GOALS)}; "
+                    "savings gets the rest"
+                )
+            is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+            if not is_number or not math.isfinite(value) or not 0 <= value <= 100:
+                raise ExCalError(
+                    f"The '{name}' goal in {self.config_path} must be a percentage from 0 to 100"
+                )
+            goals[BudgetBracket(name)] = value
+
+        savings = 100 - sum(goals.values())
+        if savings < 0:
+            raise ExCalError(f"The goals in {self.config_path} add up to more than 100%")
+        goals[BudgetBracket.SAVINGS] = savings
+        return goals
+
     @property
     def data_folder(self) -> str:
         return self._data_folder
@@ -96,6 +128,11 @@ class Config:
     @property
     def categories(self) -> List[Category]:
         return self._categories.copy()
+
+    @property
+    def goals(self) -> Dict[BudgetBracket, float]:
+        """The goal for each budget bracket, as a percentage of salary."""
+        return self._goals.copy()
 
     def reload(self):
         self._load_config()

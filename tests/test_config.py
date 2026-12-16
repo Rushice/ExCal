@@ -83,3 +83,33 @@ def test_config_is_found_next_to_the_app_then_in_the_current_folder(
 def test_readme_example_matches_the_shipped_config():
     [example] = re.findall(r"```toml\n(.*?)```", (ROOT / "README.md").read_text(), re.DOTALL)
     assert tomllib.loads(example) == tomllib.loads((ROOT / "config.toml").read_text())
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("", {"needs": 50, "wants": 30, "savings": 20}),
+        ("[goals]\nneeds = 60\n", {"needs": 60, "wants": 30, "savings": 10}),
+        ("[goals]\nneeds = 70\nwants = 30\n", {"needs": 70, "wants": 30, "savings": 0}),
+        ("[goals]\nneeds = 42.5\nwants = 0\n", {"needs": 42.5, "wants": 0, "savings": 57.5}),
+    ],
+)
+def test_goals(write_config, text, expected):
+    assert Config(write_config("dataFolder = 'd'\n" + text)).goals == expected
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("goals = 50\n", "must be a \\[goals\\] table"),
+        ("[goals]\nsavings = 20\n", "Unknown goal 'savings'.*savings gets the rest"),
+        ("[goals]\nneeds = '50'\n", "percentage from 0 to 100"),
+        ("[goals]\nneeds = true\n", "percentage from 0 to 100"),
+        ("[goals]\nneeds = nan\n", "percentage from 0 to 100"),
+        ("[goals]\nwants = -1\n", "percentage from 0 to 100"),
+        ("[goals]\nneeds = 80\n", "more than 100%"),
+    ],
+)
+def test_bad_goals_give_a_clear_error(write_config, text, message):
+    with pytest.raises(ExCalError, match=message):
+        Config(write_config("dataFolder = 'd'\n" + text))

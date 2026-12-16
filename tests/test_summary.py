@@ -1,0 +1,118 @@
+import pytest
+
+from category import BudgetBracket, Category
+
+NEEDS, WANTS, SAVINGS = BudgetBracket
+
+
+@pytest.fixture
+def summary(tracker, capsys):
+    """Print a summary and return its output and breakdown rows as lists of columns."""
+    tracker.categoryManager.categories = [
+        Category("Food", NEEDS),
+        Category("Bills", NEEDS),
+        Category("Eating out", WANTS),
+        Category("Stocks", SAVINGS),
+    ]
+
+    def run(*args):
+        capsys.readouterr()
+        tracker.view_summary(*args)
+        out = capsys.readouterr().out
+        _, _, table = out.partition("\n---")
+        rows = [
+            (line[:24].rstrip(), *line[24:].split(maxsplit=3))
+            for line in table.splitlines()[1:]
+            if line
+        ]
+        return out, rows
+
+    return run
+
+
+def test_breakdown_compares_brackets_with_goals(tracker, summary):
+    tracker.set_salary(1000, "2024", "1")
+    tracker.add_expense(50, "Food", "a", "2024-01-02")
+    tracker.add_expense(100, "Bills", "b", "2024-01-03")
+    tracker.add_expense(10, "Food", "c", "2024-01-04")
+    tracker.add_expense(340, "Eating out", "d", "2024-01-05")
+    tracker.add_expense(200, "Stocks", "e", "2024-01-06")
+
+    _, rows = summary("2024", "1")
+    assert rows == [
+        ("Needs", "$160.00", "16.0%", "50%", "$340.00 left"),
+        ("  Bills", "$100.00", "10.0%"),
+        ("  Food", "$60.00", "6.0%"),
+        ("Wants", "$340.00", "34.0%", "30%", "$40.00 over"),
+        ("  Eating out", "$340.00", "34.0%"),
+        ("Savings", "$500.00", "50.0%", "20%", "$300.00 above"),
+        ("  Stocks", "$200.00", "20.0%"),
+        ("  Remaining budget", "$300.00", "30.0%"),
+    ]
+
+
+def test_custom_goals_and_exact_match(tracker, summary):
+    tracker.goals = {NEEDS: 60, WANTS: 12.5, SAVINGS: 27.5}
+    tracker.set_salary(1000, "2024", "1")
+    tracker.add_expense(600, "Food", "a", "2024-01-02")
+    _, rows = summary("2024", "1")
+    assert rows[0] == ("Needs", "$600.00", "60.0%", "60%", "on target")
+    assert rows[2] == ("Wants", "$0.00", "0.0%", "12.5%", "$125.00 left")
+
+
+def test_overspending_is_taken_from_savings(tracker, summary):
+    tracker.set_salary(1000, "2024", "1")
+    tracker.add_expense(1100, "Food", "a", "2024-01-02")
+    tracker.add_expense(50, "Stocks", "b", "2024-01-03")
+    out, rows = summary("2024", "1")
+    assert "Remaining Budget: -$150.00" in out
+    assert rows[-3:] == [
+        ("Savings", "-$100.00", "-10.0%", "20%", "$300.00 short"),
+        ("  Stocks", "$50.00", "5.0%"),
+        ("  Remaining budget", "-$150.00", "-15.0%"),
+    ]
+
+
+def test_year_breakdown_combines_months(tracker, summary):
+    tracker.set_salary(100, "2023", "1")
+    tracker.set_salary(100, "2023", "2")
+    tracker.add_expense(20, "Food", "a", "2023-01-02")
+    tracker.add_expense(30, "Food", "b", "2023-02-02")
+    _, rows = summary("2023")
+    assert rows[0] == ("Needs", "$50.00", "25.0%", "50%", "$50.00 left")
+    assert rows[-2] == ("Savings", "$150.00", "75.0%", "20%", "$110.00 above")
+
+
+def test_without_a_salary_only_expense_shares_are_shown(tracker, summary):
+    tracker.add_expense(30, "Food", "a", "2024-01-02")
+    tracker.add_expense(10, "Eating out", "b", "2024-01-02")
+    out, rows = summary("2024", "1")
+    assert "% of expenses" in out
+    assert "Goal" not in out
+    assert rows == [
+        ("Needs", "$30.00", "75.0%"),
+        ("  Food", "$30.00", "75.0%"),
+        ("Wants", "$10.00", "25.0%"),
+        ("  Eating out", "$10.00", "25.0%"),
+        ("Savings", "$0.00", "0.0%"),
+    ]
+
+
+def test_category_missing_from_config_is_still_counted(tracker, summary):
+    tracker.set_salary(100, "2024", "1")
+    tracker.add_expense(20, "Food", "a", "2024-01-02")
+    tracker.categoryManager.categories = []
+    _, rows = summary("2024", "1")
+    assert rows[-2:] == [("Not in config", "$20.00", "20.0%"), ("  Food", "$20.00", "20.0%")]
+
+
+def test_salary_without_expenses_all_goes_to_savings(tracker, summary):
+    tracker.set_salary(1000, "2024", "1")
+    out, rows = summary("2024", "1")
+    assert "Salary: $1,000.00" in out
+    assert rows[-2] == ("Savings", "$1,000.00", "100.0%", "20%", "$800.00 above")
+
+
+def test_nothing_recorded(summary):
+    out, _ = summary("2024", "1")
+    assert "No expenses recorded for 2024-01." in out

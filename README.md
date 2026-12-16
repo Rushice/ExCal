@@ -8,13 +8,13 @@
 - Filter expenses by category or date range, and sort them
 - Delete expenses by ID
 - Track your salary for each month
-- Summarise expenses against salary for a month or a whole year
+- Summarise expenses against salary for a month or a whole year, broken down by budget bracket and category
+- Set spending goals for needs and wants, with the rest going to savings
 - Track subscriptions, which are added to each new month from their start date
 - Data persistence using JSON
 
 Planned:
 - Interactive mode
-- Category-wise breakdown with percentages
 
 ## Installation
 
@@ -69,7 +69,7 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal delete 5 -y 2026 -m 3` | Delete expense 5 from another month |
 | `excal salary` | View this month's salary |
 | `excal salary -a 4000` | Set this month's salary |
-| `excal summary` | Compare this month's expenses with your salary |
+| `excal summary` | Compare this month's expenses with your salary and goals, by budget bracket and category |
 | `excal summary -y 2026` | Summarise a whole year |
 | `excal categories` | List your categories |
 | `excal subscriptions list` | List your subscriptions |
@@ -82,6 +82,8 @@ Add `-h` to any command to see its options, for example `excal add -h`.
 You can combine the `view` filters and sorting, for example `excal view -y 2026 -c Food -s amount -r`. Sort by `date`, `amount`, `category` or `description`. A date range can't be combined with `-y` or `-m`.
 
 Date ranges and whole-year views and summaries warn you about months that have no saved data.
+
+In the summary breakdown, your remaining budget counts as savings. The comparison with your goals needs a salary; without one, only each share of your expenses is shown. Expenses whose category is no longer in `config.toml` are grouped under "Not in config".
 
 Expense IDs restart every month, so use the ID together with its month when deleting.
 
@@ -98,10 +100,16 @@ dataFolder = "expense-data"
 needs = ["Food", "Transportation", "Bills", "Healthcare", "Education"]
 wants = ["Treats", "Shopping", "Entertainment", "Travel", "Others"]
 savings = ["Investments"]
+
+# Goals as a percentage of your salary. Savings gets the rest.
+[goals]
+needs = 50
+wants = 30
 ```
 
 - `dataFolder` is relative to the folder containing `config.toml`, unless you give a full path.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
+- `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
 - ExCal looks for `config.toml` next to the binary (or in the project folder when running from source), then in the current folder.
 
 ## Development

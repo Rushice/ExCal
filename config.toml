@@ -4,3 +4,8 @@ dataFolder = "expense-data"
 needs = ["Food", "Transportation", "Bills", "Healthcare", "Education"]
 wants = ["Treats", "Shopping", "Entertainment", "Travel", "Others"]
 savings = ["Investments"]
+
+# Goals as a percentage of your salary. Savings gets the rest.
+[goals]
+needs = 50
+wants = 30
