@@ -12,9 +12,7 @@
 - Set spending goals for needs and wants, with the rest going to savings
 - Track subscriptions, which are added to each new month from their start date
 - Data persistence using JSON
-
-Planned:
-- Interactive mode
+- Interactive mode for running several commands in a row
 
 ## Installation
 
@@ -57,6 +55,7 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 
 | Command | What it does |
 |---------|--------------|
+| `excal` | Start interactive mode |
 | `excal add 45.50 Food "Lunch"` | Add an expense dated today |
 | `excal add 45.50 Food "Lunch" -d 2026-03-15` | Add an expense on another date |
 | `excal view` | View this month's expenses |
@@ -77,7 +76,7 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal subscriptions update 0 105 Others "Gym" 2026-07-05` | Replace the details of subscription 0 |
 | `excal subscriptions delete 0` | Delete subscription 0 |
 
-Add `-h` to any command to see its options, for example `excal add -h`.
+Run `excal -h` to list the commands, or add `-h` to a command to see its options, for example `excal add -h`.
 
 You can combine the `view` filters and sorting, for example `excal view -y 2026 -c Food -s amount -r`. Sort by `date`, `amount`, `category` or `description`. A date range can't be combined with `-y` or `-m`.
 
@@ -88,6 +87,21 @@ In the summary breakdown, your remaining budget counts as savings. The compariso
 Expense IDs restart every month, so use the ID together with its month when deleting.
 
 A month takes its subscriptions from your current list until you first add or delete an expense or set a salary in it. After that, changes to your subscriptions no longer affect that month.
+
+### Interactive mode
+
+Run `excal` with no command to start it, then type any of the commands above without `excal`:
+
+```
+excal> add 45.50 Food "Lunch"
+excal> view -s amount -r
+excal> exit
+```
+
+- `help` lists the commands, and `help add` shows the options for one.
+- `exit`, `quit` or Ctrl+D leaves. Ctrl+C discards the line you are typing.
+- The up arrow brings back earlier commands.
+- Put text with spaces or an apostrophe in double quotes, such as `"Mom's lunch"`.
 
 ## Configuration
 

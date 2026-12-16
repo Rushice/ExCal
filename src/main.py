@@ -1,16 +1,18 @@
 import argparse
 import sys
+from typing import Optional
 
 from category_manager import CategoryManager
-import category_manager
 from config import Config
 from errors import ExCalError
 from expense_tracker import SORT_KEYS, ExpenseTracker
 from subscriptions_manager import SubscriptionsManager
 from interactive_mode import interactive_mode
 
-def init_parsers() -> argparse.ArgumentParser:
+def init_parsers(repl: bool = False) -> argparse.ArgumentParser:
+    """Build the parser for the command line, or for lines typed in interactive mode."""
     parser = argparse.ArgumentParser(
+    prog="" if repl else None,
     description="Expense Tracker CLI - Manage your personal expenses",
     formatter_class=argparse.RawDescriptionHelpFormatter,
     epilog="""
@@ -27,9 +29,11 @@ Examples:
     )
 
     # Interactive mode
-    parser.add_argument(
-        "-i", "--interactive", action="store_true", help="Run in interactive mode (not working yet)"
-    )
+    if not repl:
+        parser.add_argument(
+            "-i", "--interactive", action="store_true",
+            help="Start a prompt for typing commands one after another (the default with no command)",
+        )
 
     # Actions
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
@@ -108,56 +112,67 @@ Examples:
     
     return parser
 
-def main():
-    parser = init_parsers()
+def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    """
+    Run one parsed command.
 
-    args = parser.parse_args()
+    Everything is loaded from disk each time, so that commands in interactive mode
+    see changes made by earlier commands, by another window, or to the config.
+    """
     config = Config()
     category_manager = CategoryManager(config)
     subscription_manager = SubscriptionsManager(config, category_manager)
     tracker = ExpenseTracker(config, subscription_manager, category_manager)
 
-    if args.interactive:
-        interactive_mode(tracker)
+    match args.command:
+        case "add":
+            tracker.add_expense(
+                args.amount, args.category, args.description, args.date
+            )
+        case "delete":
+            tracker.delete_expense(args.id, args.year, args.month)
+        case "view":
+            tracker.view_all_expenses(
+                args.year, args.month, args.category,
+                args.from_date, args.to_date, args.sort, args.reverse,
+            )
+        case "categories":
+            category_manager.print_categories()
+        case "salary":
+            if args.amount is not None:
+                tracker.set_salary(args.amount, args.year, args.month)
+            else:
+                tracker.view_salary(args.year, args.month)
+        case "summary":
+            tracker.view_summary(args.year, args.month)
+        case "subscriptions":
+            match args.subscriptions_command:
+                case "add":
+                    subscription_manager.add_subscription(
+                        args.amount, args.category, args.description, args.date
+                    )
+                case "list":
+                    subscription_manager.list_subscriptions()
+                case "update":
+                    subscription_manager.update_subscription(
+                        args.id, args.amount, args.category, args.description, args.date
+                    )
+                case "delete":
+                    subscription_manager.delete_subscription(args.id)
+        case _:
+            parser.print_help()
 
+
+def main(argv: Optional[list[str]] = None) -> None:
+    parser = init_parsers()
+    args = parser.parse_args(argv)
+
+    if args.interactive or args.command is None:
+        Config()  # Report a broken config before showing the prompt
+        repl_parser = init_parsers(repl=True)
+        interactive_mode(repl_parser, lambda line_args: run_command(line_args, repl_parser))
     else:
-        match args.command:
-            case "add":
-                tracker.add_expense(
-                    args.amount, args.category, args.description, args.date
-                )
-            case "delete":
-                tracker.delete_expense(args.id, args.year, args.month)
-            case "view":
-                tracker.view_all_expenses(
-                    args.year, args.month, args.category,
-                    args.from_date, args.to_date, args.sort, args.reverse,
-                )
-            case "categories":
-                category_manager.print_categories()
-            case "salary":
-                if args.amount is not None:
-                    tracker.set_salary(args.amount, args.year, args.month)
-                else:
-                    tracker.view_salary(args.year, args.month)
-            case "summary":
-                tracker.view_summary(args.year, args.month)
-            case "subscriptions":
-                match args.subscriptions_command:
-                    case "add":
-                        subscription_manager.add_subscription(
-                            args.amount, args.category, args.description, args.date
-                        )
-                    case "list":
-                        subscription_manager.list_subscriptions()
-                    case "update":
-                        subscription_manager.update_subscription(
-                            args.id, args.amount, args.category, args.description, args.date
-                        )
-                    case "delete":
-                        subscription_manager.delete_subscription(args.id)
-            case _:
-                parser.print_help()
+        run_command(args, parser)
 
 
 if __name__ == "__main__":
