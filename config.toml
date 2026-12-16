@@ -1,7 +1,7 @@
 dataFolder = "expense-data"
 
 [categories]
-needs = ["Food", "Transportation", "Bills", "Healthcare", "Education"]
+needs = ["Food", "Transport", "Bills", "Healthcare", "Education"]
 wants = ["Treats", "Shopping", "Entertainment", "Travel", "Others"]
 savings = ["Investments"]
 

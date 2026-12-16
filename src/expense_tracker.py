@@ -214,6 +214,15 @@ class ExpenseTracker:
             print(f"\nNo expenses recorded for {label}.")
             return
 
+        if salary:
+            # Only months with expenses matter: they count against the other months' salary
+            no_salary = [m for m in months if self.get_expenses(m) and not self.get_salary(m)]
+            if no_salary:
+                print(
+                    f"Warning: No salary set for {self._format_months(no_salary)}. "
+                    "Goals and remaining budget will look worse than they are."
+                )
+
         print(f"\nSummary for {label}:")
         print(f"Total Expenses: ${total_expenses:,.2f}")
         print(f"Salary: ${salary:,.2f}")
@@ -257,7 +266,8 @@ class ExpenseTracker:
                 print(self._breakdown_line(f"  {name}", amount, base))
 
     def _breakdown_line(self, name: str, amount: float, base: float) -> str:
-        return f"{name:<24} {self._money(amount):>14} {f'{amount / base:.1%}':>14}"
+        share = amount / base if base else 0
+        return f"{name:<24} {self._money(amount):>14} {f'{share:.1%}':>14}"
 
     def _compare_with_goal(self, bracket: str, amount: float, goal: float) -> str:
         """Needs and wants are limits to stay under, while savings is a target to reach."""
@@ -366,29 +376,28 @@ class ExpenseTracker:
     def _warn_missing_months(self, start: datetime, end: datetime) -> None:
         """Warn about the months from start to end that have no file."""
         now = datetime.now()
-        started, future = [], []
-        run: List[datetime] = []  # Consecutive missing months, reported as one range
-
-        def finish_run():
-            if run:
-                first, last = run[0].strftime("%Y-%m"), run[-1].strftime("%Y-%m")
-                group = started if run[0] <= now else future
-                group.append(first if first == last else f"{first} to {last}")
-                run.clear()
-
-        for month in self._months_between(start, end):
-            if self._has_file(month):
-                finish_run()
-                continue
-            if run and (run[-1] <= now) != (month <= now):
-                finish_run()
-            run.append(month)
-        finish_run()
-
+        missing = [m for m in self._months_between(start, end) if not self._has_file(m)]
+        started = [m for m in missing if m <= now]
+        future = [m for m in missing if m > now]
         if started:
-            print(f"Warning: No saved data for {', '.join(started)}. Only subscription charges are included.")
+            print(f"Warning: No saved data for {self._format_months(started)}. Only subscription charges are included.")
         if future:
-            print(f"Warning: No saved data for {', '.join(future)}. Skipped because it is in the future.")
+            print(f"Warning: No saved data for {self._format_months(future)}. Skipped because it is in the future.")
+
+    @staticmethod
+    def _format_months(months: List[datetime]) -> str:
+        """Format months in order, joining consecutive ones into ranges."""
+        runs: List[List[datetime]] = []
+        for month in months:
+            previous = runs[-1][-1] if runs else None
+            if previous and (month.year - previous.year) * 12 + month.month - previous.month == 1:
+                runs[-1].append(month)
+            else:
+                runs.append([month])
+        return ", ".join(
+            f"{run[0]:%Y-%m}" if len(run) == 1 else f"{run[0]:%Y-%m} to {run[-1]:%Y-%m}"
+            for run in runs
+        )
 
     def _has_file(self, month: datetime) -> bool:
         return os.path.exists(os.path.join(self.data_folder, month.strftime("%Y-%m")))
