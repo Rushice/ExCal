@@ -8,7 +8,7 @@ NEEDS, WANTS, SAVINGS = BudgetBracket
 @pytest.fixture
 def summary(tracker, capsys):
     """Print a summary and return its output and breakdown rows as lists of columns."""
-    tracker.categoryManager.categories = [
+    tracker.category_manager.categories = [
         Category("Food", NEEDS),
         Category("Bills", NEEDS),
         Category("Eating out", WANTS),
@@ -101,7 +101,7 @@ def test_without_a_salary_only_expense_shares_are_shown(tracker, summary):
 def test_category_missing_from_config_is_still_counted(tracker, summary):
     tracker.set_salary(100, "2024", "1")
     tracker.add_expense(20, "Food", "a", "2024-01-02")
-    tracker.categoryManager.categories = []
+    tracker.category_manager.categories = []
     _, rows = summary("2024", "1")
     assert rows[-2:] == [("Not in config", "$20.00", "20.0%"), ("  Food", "$20.00", "20.0%")]
 

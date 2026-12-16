@@ -3,18 +3,9 @@ from datetime import datetime
 
 import pytest
 
-import expense_tracker
 from errors import ExCalError
 
-
-@pytest.fixture(autouse=True)
-def fixed_now(monkeypatch):
-    class FixedDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return cls(2024, 3, 15)
-
-    monkeypatch.setattr(expense_tracker, "datetime", FixedDatetime)
+pytestmark = pytest.mark.usefixtures("fixed_now")
 
 
 def rows(output):
@@ -42,7 +33,7 @@ def test_view_without_options_shows_the_current_month(tracker, capsys):
 
     tracker.view_all_expenses()
     assert rows(capsys.readouterr().out) == [("0", "mar")]
-    tracker.view_all_expenses(inMonth="1")
+    tracker.view_all_expenses(month="1")
     assert rows(capsys.readouterr().out) == [("0", "jan")]
 
 
@@ -61,7 +52,7 @@ def test_year_summary_adds_up_salaries_and_expenses(tracker, capsys):
 
 
 def test_current_year_skips_future_months_unless_they_have_a_file(tracker, capsys):
-    tracker.subscriptions_tracker.add_subscription(10, "Bills", "Gym", "2023-07-05")
+    tracker.subscriptions_manager.add_subscription(10, "Bills", "Gym", "2023-07-05")
     tracker.view_summary("2024")
     assert "Total Expenses: $30.00" in capsys.readouterr().out  # January to March
 

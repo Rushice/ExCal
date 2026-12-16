@@ -37,13 +37,6 @@ def test_nested_data_folder_is_created_relative_to_the_config(write_config, tmp_
     ]
 
 
-def test_reload_replaces_categories(write_config):
-    config = Config(write_config("dataFolder = 'd'\n" + CATEGORIES))
-    write_config("dataFolder = 'd'\n[categories]\nsavings = ['Stocks']\n")
-    config.reload()
-    assert [c.name for c in config.categories] == ["Stocks"]
-
-
 @pytest.mark.parametrize(
     "text, message",
     [

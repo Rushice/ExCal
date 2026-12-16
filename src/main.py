@@ -7,16 +7,17 @@ from category_manager import CategoryManager
 from config import Config
 from errors import ExCalError
 from expense_tracker import SORT_KEYS, ExpenseTracker
-from subscriptions_manager import SubscriptionsManager
 from interactive_mode import interactive_mode
+from subscriptions_manager import SubscriptionsManager
+
 
 def init_parsers(repl: bool = False) -> argparse.ArgumentParser:
     """Build the parser for the command line, or for lines typed in interactive mode."""
     parser = argparse.ArgumentParser(
-    prog="" if repl else None,
-    description="Expense Tracker CLI - Manage your personal expenses",
-    formatter_class=argparse.RawDescriptionHelpFormatter,
-    epilog="""
+        prog="" if repl else None,
+        description="Expense Tracker CLI - Manage your personal expenses",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
 Examples:
   %(prog)s add 45.50 Food "Lunch"                # Add expense, dated today
   %(prog)s view                                  # View this month's expenses
@@ -61,9 +62,9 @@ Examples:
     view_parser.add_argument("--to", dest="to_date", metavar="DATE", help="Only show expenses up to this date (needs --from)")
     view_parser.add_argument("-s", "--sort", choices=list(SORT_KEYS), help="Sort by this column, lowest or earliest first")
     view_parser.add_argument("-r", "--reverse", action="store_true", help="Reverse the order")
-    
+
     # List Categories
-    view_category_parser = subparsers.add_parser("categories", help="View all categories")
+    subparsers.add_parser("categories", help="View all categories")
 
     # Salary
     salary_parser = subparsers.add_parser("salary", help="Set or view salary")
@@ -77,7 +78,7 @@ Examples:
     summary_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
     # Subscription Expenses
-    subscription_parser = subparsers.add_parser("subscriptions", help="Subscription Expenses") 
+    subscription_parser = subparsers.add_parser("subscriptions", help="Subscription Expenses")
     subscription_subparser = subscription_parser.add_subparsers(dest="subscriptions_command", help="Subscriptions commands")
     # Add Subscription
     subscription_add_parser = subscription_subparser.add_parser("add", help="Add a subscription expense")
@@ -87,7 +88,7 @@ Examples:
     subscription_add_parser.add_argument("date", type=str, help="Subscription start date (YYYY-MM-DD)")
 
     # List Subscriptions
-    subscription_list_parser = subscription_subparser.add_parser("list", help="List all subscription expenses")
+    subscription_subparser.add_parser("list", help="List all subscription expenses")
 
     # Update Subscription
     subscription_update_parser = subscription_subparser.add_parser("update", help="Update a subscription expense")
@@ -101,17 +102,8 @@ Examples:
     subscription_delete_parser = subscription_subparser.add_parser("delete", help="Delete a subscription expense")
     subscription_delete_parser.add_argument("id", type=int, help="ID of the subscription to delete")
 
-
-    # # Category
-    # category_parser = subparsers.add_parser("category", help="Category Operations")
-    # category_subparser = category_parser.add_subparsers("category_command")
-
-    # # Add
-    # category_add_parser = category_subparser.add_parser("add", help = "Add a category")
-    # category_add_parser.add_argument("name")
-    # category_add_parser.add_argument("budget_bracket")
-    
     return parser
+
 
 def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """

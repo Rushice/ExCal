@@ -1,7 +1,7 @@
 [project]
 name = "expcal"
 version = "0.1.0"
-description = "Add your description here"
+description = "A command-line expense calculator"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = []

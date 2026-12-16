@@ -57,12 +57,12 @@ def test_typos_are_not_saved(tracker, data_dir):
     with pytest.raises(ExCalError, match="Did you mean Food"):
         tracker.add_expense(5, "Fod", "lunch", "2024-01-02")
     with pytest.raises(ExCalError, match="Did you mean Bills"):
-        tracker.subscriptions_tracker.add_subscription(5, "Bils", "Gym", "2024-01-02")
+        tracker.subscriptions_manager.add_subscription(5, "Bils", "Gym", "2024-01-02")
     assert list(data_dir.iterdir()) == []
 
 
 def test_subscriptions_save_the_full_name(tracker, data_dir):
-    manager = tracker.subscriptions_tracker
+    manager = tracker.subscriptions_manager
     manager.add_subscription(5, "bill", "Gym", "2024-01-02")
     manager.update_subscription(0, 5, "foo", "Meals", "2024-01-02")
     [saved] = json.loads((data_dir / "subscriptions.json").read_text())
