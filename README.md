@@ -97,7 +97,7 @@ A month takes its subscriptions from your current list until you first add or de
 dataFolder = "expense-data"
 
 [categories]
-needs = ["Food", "Transportation", "Bills", "Healthcare", "Education"]
+needs = ["Food", "Transport", "Bills", "Healthcare", "Education"]
 wants = ["Treats", "Shopping", "Entertainment", "Travel", "Others"]
 savings = ["Investments"]
 
