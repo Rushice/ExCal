@@ -71,7 +71,7 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal summary` | Compare this month's expenses with your salary and goals, by budget bracket and category |
 | `excal summary -y 2026` | Summarise a whole year |
 | `excal categories` | List your categories |
-| `excal subscriptions list` | List your subscriptions |
+| `excal subscriptions` | List your subscriptions |
 | `excal subscriptions add 98 Others "Gym" 2026-07-05` | Add a subscription with its start date |
 | `excal subscriptions update 0 105 Others "Gym" 2026-07-05` | Replace the details of subscription 0 |
 | `excal subscriptions delete 0` | Delete subscription 0 |

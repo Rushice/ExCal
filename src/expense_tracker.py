@@ -187,7 +187,10 @@ class ExpenseTracker:
         old_salary = self.get_salary(target)
         self._salaries[month_key(target)] = amount
         self._save_month(target)
-        print(f"Salary set from {old_salary:,.2f} to ${amount:,.2f} for {month_key(target)}")
+        print(
+            f"✓ Salary set from {format_money(old_salary)} to {format_money(amount)} "
+            f"for {month_key(target)}"
+        )
 
     def view_salary(self, year: Optional[str] = None, month: Optional[str] = None) -> None:
         target = parse_month_start(year, month)
