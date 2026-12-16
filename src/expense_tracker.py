@@ -249,7 +249,7 @@ class ExpenseTracker:
 
             bracket_total = sum(amount for _, amount in rows)
             line = self._breakdown_line(bracket.capitalize(), bracket_total, base)
-            if salary and bracket in self.goals:
+            if salary and isinstance(bracket, BudgetBracket):
                 goal = self.goals[bracket]
                 line += f" {f'{goal:g}%':>7}  {self._compare_with_goal(bracket, bracket_total, salary * goal / 100)}"
             print(line)

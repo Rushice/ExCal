@@ -10,7 +10,7 @@ from errors import ExCalError
 CONFIG_NAME = "config.toml"
 
 # Percentages of salary. Savings gets whatever the other goals leave.
-DEFAULT_GOALS = {BudgetBracket.NEEDS: 50, BudgetBracket.WANTS: 30}
+DEFAULT_GOALS: Dict[BudgetBracket, float] = {BudgetBracket.NEEDS: 50, BudgetBracket.WANTS: 30}
 
 
 def app_folder() -> Path:
