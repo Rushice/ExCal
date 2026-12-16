@@ -116,3 +116,29 @@ def test_salary_without_expenses_all_goes_to_savings(tracker, summary):
 def test_nothing_recorded(summary):
     out, _ = summary("2024", "1")
     assert "No expenses recorded for 2024-01." in out
+
+
+def test_expenses_totalling_zero_do_not_crash(summary, data_dir):
+    # Older versions could save amounts that rounded to zero
+    (data_dir / "2024-01").write_text(
+        '{"salary": 0, "expenses": [{"amount": 0.0, "category": "Food", '
+        '"description": "tiny", "date": "2024-01-02"}]}'
+    )
+    _, rows = summary("2024", "1")
+    assert rows[:2] == [("Needs", "$0.00", "0.0%"), ("  Food", "$0.00", "0.0%")]
+
+
+def test_year_warns_about_months_with_expenses_but_no_salary(tracker, summary):
+    tracker.set_salary(4000, "2023", "12")
+    for month in (1, 2, 5, 12):
+        tracker.add_expense(1000, "Food", "x", f"2023-{month:02d}-02")
+    out, _ = summary("2023")
+    assert "Warning: No salary set for 2023-01 to 2023-02, 2023-05. Goals" in out
+
+
+def test_no_salary_warning_when_goals_are_unaffected(tracker, summary):
+    tracker.add_expense(10, "Food", "x", "2023-01-02")
+    assert "No salary set" not in summary("2023")[0]  # No salary at all, so no goals shown
+    tracker.set_salary(4000, "2023", "1")
+    assert "No salary set" not in summary("2023")[0]  # Other months have no expenses
+    assert "No salary set" not in summary("2023", "1")[0]

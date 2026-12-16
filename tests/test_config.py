@@ -1,5 +1,4 @@
 import re
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -80,9 +79,12 @@ def test_config_is_found_next_to_the_app_then_in_the_current_folder(
     assert Path(Config().data_folder) == app / "d"
 
 
-def test_readme_example_matches_the_shipped_config():
+def test_readme_example_is_a_valid_config(write_config):
+    # Not compared with config.toml, which people edit to suit themselves
     [example] = re.findall(r"```toml\n(.*?)```", (ROOT / "README.md").read_text(), re.DOTALL)
-    assert tomllib.loads(example) == tomllib.loads((ROOT / "config.toml").read_text())
+    config = Config(write_config(example))
+    assert {c.budget_bracket for c in config.categories} == {"needs", "wants", "savings"}
+    assert config.goals == {"needs": 50, "wants": 30, "savings": 20}
 
 
 @pytest.mark.parametrize(

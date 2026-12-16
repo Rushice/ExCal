@@ -81,7 +81,7 @@ Add `-h` to any command to see its options, for example `excal add -h`.
 
 You can combine the `view` filters and sorting, for example `excal view -y 2026 -c Food -s amount -r`. Sort by `date`, `amount`, `category` or `description`. A date range can't be combined with `-y` or `-m`.
 
-Date ranges and whole-year views and summaries warn you about months that have no saved data.
+Date ranges and whole-year views and summaries warn you about months that have no saved data. Whole-year summaries also warn you about months that have expenses but no salary, since those make your goals look worse than they are.
 
 In the summary breakdown, your remaining budget counts as savings. The comparison with your goals needs a salary; without one, only each share of your expenses is shown. Expenses whose category is no longer in `config.toml` are grouped under "Not in config".
 
