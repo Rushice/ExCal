@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from category import PIGGY_BANK
-
 
 def check_number(name: str, value: object) -> None:
     """Raise TypeError if a saved value is not a number."""
@@ -21,14 +19,9 @@ class Expense:
     from_piggy_bank: bool = False
 
     @property
-    def is_deposit(self) -> bool:
-        """Whether this puts money into the piggy bank. Hand-edited files may differ in case."""
-        return PIGGY_BANK.has_name(self.category)
-
-    @property
     def is_budgeted(self) -> bool:
-        """Whether this counts against the month's budget: deposits and purchases don't."""
-        return not self.is_deposit and not self.from_piggy_bank
+        """Whether this counts against the month's budget: piggy bank purchases don't."""
+        return not self.from_piggy_bank
 
     def to_dict(self) -> dict:
         data = asdict(self)
