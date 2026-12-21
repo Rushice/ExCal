@@ -58,10 +58,10 @@ def test_open_date_range_includes_saved_future_months(view):
     assert names(view(from_date="2024-01-15")) == ["jan-b", "mar", "jun"]
 
 
-def test_date_range_skips_subscriptions_in_unsaved_future_months(view, tracker):
+def test_date_range_skips_subscriptions_in_unsaved_months(view, tracker):
     tracker.subscriptions_manager.add_subscription(1, "Bills", "Gym", "2024-02-05")
-    # February has no file, so it gets a charge. April and May have not started.
-    assert names(view(from_date="2024-02-01", to_date="2024-05-31")) == ["Gym", "mar"]
+    # February, April and May have no file, and March was saved before the subscription
+    assert names(view(from_date="2024-02-01", to_date="2024-05-31")) == ["mar"]
 
 
 @pytest.mark.parametrize(
@@ -110,9 +110,9 @@ def test_no_matches_message(view, tracker, capsys):
     [
         # Saved months: 2023-11, 2024-01, 2024-03, 2024-06. Today is 2024-03-15.
         ("2024-01-01", "2024-01-31", []),
-        ("2023-11-01", "2024-03-31", ["2023-12, 2024-02. Only subscription"]),
-        ("2023-08-15", "2023-11-30", ["2023-08 to 2023-10. Only subscription"]),
-        ("2024-02-01", None, ["2024-02. Only subscription"]),
+        ("2023-11-01", "2024-03-31", ["2023-12, 2024-02. Skipped"]),
+        ("2023-08-15", "2023-11-30", ["2023-08 to 2023-10. Skipped"]),
+        ("2024-02-01", None, ["2024-02. Skipped"]),
         ("2024-03-01", "2024-07-31", ["2024-04 to 2024-05, 2024-07. Skipped"]),
     ],
 )
@@ -128,15 +128,15 @@ def test_missing_months_split_at_today(view, tracker, data_dir, capsys):
     (data_dir / "2024-03").unlink()
     tracker.view_all_expenses(from_date="2024-02-01", to_date="2024-04-30")
     out = capsys.readouterr().out
-    assert "No saved data for 2024-02 to 2024-03. Only subscription" in out
+    assert "No saved data for 2024-02 to 2024-03. Skipped" in out
     assert "No saved data for 2024-04. Skipped" in out
 
 
 @pytest.mark.parametrize(
     "year, expected",
     [
-        ("2023", "Warning: No saved data for 2023-01 to 2023-10, 2023-12. Only subscription"),
-        ("2024", "Warning: No saved data for 2024-02. Only subscription"),  # Not April onwards
+        ("2023", "Warning: No saved data for 2023-01 to 2023-10, 2023-12. Skipped"),
+        ("2024", "Warning: No saved data for 2024-02. Skipped"),  # Not April onwards
         ("2025", None),
     ],
 )
@@ -151,7 +151,9 @@ def test_year_reports_warn_about_missing_months(view, tracker, capsys, year, exp
 def test_single_month_reports_warn_when_the_month_is_not_saved(view, tracker, capsys):
     for report in (tracker.view_all_expenses, tracker.view_summary):
         report("2024", "2")
-        assert "No saved data for 2024-02. Only subscription" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "No saved data for 2024-02. Skipped" in out
+        assert "Total Expenses" not in out
         report("2024", "3")
         assert "Warning" not in capsys.readouterr().out
 

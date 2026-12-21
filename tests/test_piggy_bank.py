@@ -158,6 +158,8 @@ def test_files_saved_before_purchases_existed_still_load(make_tracker, data_dir,
     make_tracker().piggy_bank.set_balance(100)
     capsys.readouterr()
 
+    make_tracker().set_salary(4000, "2024", "2")  # Saves February with the old subscription
+    capsys.readouterr()
     make_tracker().view_all_expenses("2024", "2")
     out = capsys.readouterr().out
     assert "Gym" in out and "piggy bank" not in out
@@ -211,7 +213,7 @@ def test_unsaved_months_never_add_their_automatic_deposits(
     tracker.view_summary()
     tracker.view_summary("2024")
     tracker.view_salary()
-    assert "Japan" in capsys.readouterr().out
+    assert "Japan" not in capsys.readouterr().out
     assert balance(make_tracker, capsys) == "Piggy bank balance: $0.00"
     assert not (make_tracker().data_folder / "2024-03").exists()
 

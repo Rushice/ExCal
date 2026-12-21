@@ -46,16 +46,15 @@ def months_between(start: datetime, end: datetime) -> List[datetime]:
     return [datetime(n // 12, n % 12 + 1, 1) for n in range(first, last + 1)]
 
 
-def reportable_months(start: datetime, end: datetime, saved: Iterable[datetime]) -> List[datetime]:
+def saved_months_between(start: datetime, end: datetime, saved: Iterable[datetime]) -> List[datetime]:
     """
-    The months from start to end, leaving out future ones that are not saved.
+    The saved months from start to end, in order.
 
-    This keeps subscription charges that are still to come out of the totals.
+    A month with no file is skipped: nothing is tracked there, not even its
+    subscriptions, until something is saved in it.
     """
-    now = datetime.now()
     first = datetime(start.year, start.month, 1)
-    future = [m for m in saved if m > now and first <= m <= end]
-    return months_between(start, min(end, now)) + future
+    return sorted(m for m in saved if first <= m <= end)
 
 
 def format_months(months: List[datetime]) -> str:

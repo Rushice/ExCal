@@ -7,5 +7,5 @@ Automatic deposits are subscriptions in the Piggy bank category, so they reach t
 ## Consequences
 
 - The stored balance can drift from the entries, for example after restoring or hand-editing a month file, or if a month is saved but the balance is not. `excal piggybank set` is the way to correct it; don't "fix" this by deriving the balance without revisiting this decision.
-- An automatic deposit in a month that is never saved never reaches the balance, even though `view` shows it for that month. `summary` leaves such deposits out, with a warning, so its Deposited figure and goals agree with the balance.
+- An automatic deposit in a month that is never saved never reaches the balance. Views and summaries skip months that are not saved, with a warning, so they agree with the balance.
 - Deleting a deposit can make the balance negative. This is allowed; while it is negative, every piggy bank purchase is refused.

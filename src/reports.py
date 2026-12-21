@@ -24,21 +24,14 @@ def print_expenses(rows: List[Tuple[int, Expense]]) -> None:
 
 
 def warn_missing_months(missing: List[datetime]) -> None:
-    """Warn about months in a report that have no file."""
+    """Warn about months in a report that have no file: nothing is tracked there."""
     now = datetime.now()
     started = [m for m in missing if m <= now]
     future = [m for m in missing if m > now]
     if started:
-        print(f"Warning: No saved data for {format_months(started)}. Only subscription charges are included.")
+        print(f"Warning: No saved data for {format_months(started)}. Skipped because nothing is tracked there.")
     if future:
         print(f"Warning: No saved data for {format_months(future)}. Skipped because it is in the future.")
-
-
-def warn_unsaved_deposits(months: List[datetime]) -> None:
-    print(
-        f"Warning: Automatic deposits for {format_months(months)} are left out "
-        "until the month is saved."
-    )
 
 
 def warn_missing_salaries(months: List[datetime]) -> None:

@@ -88,7 +88,7 @@ Categories ignore upper and lower case, and the start of a name is enough if it 
 
 You can combine the `view` filters and sorting, for example `excal view -y 2026 -c Food -s amount -r`. Sort by `date`, `amount`, `category` or `description`. A date range can't be combined with `-y` or `-m`.
 
-Views and summaries warn you about months that have no saved data, whether you ask for one month, a whole year or a date range. Months still to come aren't warned about. Whole-year summaries also warn you about months that have expenses but no salary, since those make your goals look worse than they are.
+A month is only tracked once something is saved in it. Views and summaries skip months that have no saved data, subscriptions included, and warn you about them, whether you ask for one month, a whole year or a date range. Whole-year summaries also warn you about months that have expenses but no salary, since those make your goals look worse than they are.
 
 In the summary breakdown, your remaining budget counts as savings. The comparison with your goals needs a salary; without one, only each share of your expenses is shown. Expenses whose category is no longer in `config.toml` are grouped under "Not in config".
 
@@ -96,14 +96,14 @@ Piggy bank deposits come out of your salary first, so your goals and percentages
 
 Expense IDs restart every month, so use the ID together with its month when deleting.
 
-A month takes its subscriptions from your current list until you first add or delete an expense or set a salary in it. After that, changes to your subscriptions no longer affect that month.
+A month takes its subscriptions from your current list when you first add or delete an expense or set a salary in it. After that, changes to your subscriptions no longer affect that month.
 
 ### Piggy bank
 
 The piggy bank holds money you set aside for a big future purchase, such as a trip or an expensive item. It has a single running balance that isn't tied to any month.
 
 - A **deposit** is an expense in the built-in **Piggy bank** category, such as `excal add 500 "Piggy bank" "Japan"` or `excal add 500 piggy "Japan"`. It is listed in `view` like any other expense and adds its amount to the balance. Use `-d` to date it.
-- An **automatic deposit** is a subscription in the Piggy bank category, such as `excal subscriptions add 300 "Piggy bank" "Japan" 2026-07-01`. It reaches the balance when its month is first saved, the same moment subscriptions become fixed in that month: when you first add or delete an expense or set a salary in it. Viewing or summarising a month doesn't save it, so a month you never change never adds its automatic deposit. `view` still lists it, but `summary` leaves it out of what was deposited and out of the salary your goals apply to, and warns you that it did. Deleting the automatic deposit as that month's first change leaves the balance as it was, and updating or deleting the subscription doesn't change months already saved or the balance.
+- An **automatic deposit** is a subscription in the Piggy bank category, such as `excal subscriptions add 300 "Piggy bank" "Japan" 2026-07-01`. It reaches the balance when its month is first saved, the same moment subscriptions become fixed in that month: when you first add or delete an expense or set a salary in it. Viewing or summarising a month doesn't save it, so a month you never change never adds its automatic deposit, and views and summaries skip that month. Deleting the automatic deposit as that month's first change leaves the balance as it was, and updating or deleting the subscription doesn't change months already saved or the balance.
 - A **piggy bank purchase** is an expense paid from the piggy bank, such as `excal add 2500 Travel "Flights" --from-piggybank`. It keeps its real category, so `view -c Travel` still finds it, and `view` marks it "(paid from piggy bank)". It takes its amount out of the balance and is left out of the month's budget in the summary. ExCal refuses it, saving nothing, if it is more than the balance or if its category is Piggy bank. Only `add` has `--from-piggybank`; subscriptions can't be paid from the piggy bank.
 - Deleting a deposit takes its amount back out of the balance, even if that leaves the balance below zero. Deleting a piggy bank purchase puts its amount back. Deleting any other expense leaves the balance alone.
 - `excal piggybank` shows the balance, which is $0.00 until you deposit or set it.

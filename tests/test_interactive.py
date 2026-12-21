@@ -65,13 +65,14 @@ def test_mistakes_do_not_end_the_session(repl, line, message):
     assert "- Food (needs)" in out
 
 
-def test_new_subscription_shows_in_a_month_already_viewed(repl):
+def test_new_subscription_reaches_a_month_already_viewed(repl):
     out, _ = repl(
         "view -y 2024 -m 1",
         "subscriptions add 10 Fun Music 2023-05-01",
+        "add 5 Food lunch -d 2024-01-02",
         "view -y 2024 -m 1",
     )
-    assert out.index("No expenses recorded yet.") < out.index("Total Expenses: $10.00")
+    assert out.index("No expenses recorded yet.") < out.index("Total Expenses: $15.00")
 
 
 def test_changes_from_another_window_are_kept(repl, tmp_path):
