@@ -94,7 +94,13 @@ def test_ways_to_leave(repl, last):
 
 @pytest.mark.parametrize(
     "line, expected",
-    [("help", "subscriptions"), ("help add", "--date"), ("help subscriptions add", "start date")],
+    [
+        ("help", "subscriptions"),
+        ("help", "piggybank"),
+        ("help add", "--date"),
+        ("help subscriptions add", "start date"),
+        ("help piggybank set", "balance"),
+    ],
 )
 def test_help(repl, line, expected):
     out, _ = repl(line, "exit")
@@ -128,3 +134,24 @@ def test_subscriptions_alone_lists_them(repl):
     )
     assert "No subscriptions yet." in out
     assert out.count("Music") == 2  # The added message, then the list
+
+
+def test_piggy_bank_commands(repl):
+    out, err = repl(
+        "piggybank",
+        "piggybank set 2000",
+        'add 500 piggy "Japan" -d 2024-01-02',
+        "piggybank show",
+        "help piggybank",
+        "exit",
+    )
+    assert err == ""
+    assert "Piggy bank balance: $0.00" in out
+    assert "✓ Piggy bank balance set from $0.00 to $2,000.00" in out
+    assert "Piggy bank balance: $2,500.00" in out
+    assert "piggybank [-h] {show,set}" in out
+
+
+def test_piggy_bank_from_the_command_line(repl):
+    repl(argv=["piggybank", "set", "12.5"])
+    assert "Piggy bank balance: $12.50" in repl(argv=["piggybank"]).out

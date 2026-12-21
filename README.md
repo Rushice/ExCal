@@ -11,6 +11,7 @@
 - Summarise expenses against salary for a month or a whole year, broken down by budget bracket and category
 - Set spending goals for needs and wants, with the rest going to savings
 - Track subscriptions, which are added to each new month from their start date
+- Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - Data persistence using JSON
 - Interactive mode for running several commands in a row
 
@@ -75,6 +76,9 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal subscriptions add 98 Others "Gym" 2026-07-05` | Add a subscription with its start date |
 | `excal subscriptions update 0 105 Others "Gym" 2026-07-05` | Replace the details of subscription 0 |
 | `excal subscriptions delete 0` | Delete subscription 0 |
+| `excal add 500 "Piggy bank" "Japan"` | Deposit into the piggy bank |
+| `excal piggybank` | View the piggy bank balance |
+| `excal piggybank set 2000` | Overwrite the piggy bank balance |
 
 Run `excal -h` to list the commands, or add `-h` to a command to see its options, for example `excal add -h`.
 
@@ -89,6 +93,17 @@ In the summary breakdown, your remaining budget counts as savings. The compariso
 Expense IDs restart every month, so use the ID together with its month when deleting.
 
 A month takes its subscriptions from your current list until you first add or delete an expense or set a salary in it. After that, changes to your subscriptions no longer affect that month.
+
+### Piggy bank
+
+The piggy bank holds money you set aside for a big future purchase, such as a trip or an expensive item. It has a single running balance that isn't tied to any month.
+
+- A **deposit** is an expense in the built-in **Piggy bank** category, such as `excal add 500 "Piggy bank" "Japan"` or `excal add 500 piggy "Japan"`. It is listed in `view` like any other expense and adds its amount to the balance. Use `-d` to date it.
+- Deleting a deposit takes its amount back out of the balance, even if that leaves the balance below zero. Deleting any other expense leaves the balance alone.
+- `excal piggybank` shows the balance, which is $0.00 until you deposit or set it.
+- `excal piggybank set 2000` overwrites the balance, for money you set aside before using ExCal or to correct it. It shows the old and new balance.
+
+The balance is stored in `piggybank.json` in your data folder. It is kept on its own rather than added up from your deposits, so editing a month file by hand doesn't change it; use `piggybank set` to correct it.
 
 ### Interactive mode
 
@@ -125,6 +140,7 @@ wants = 30
 
 - `dataFolder` is relative to the folder containing `config.toml`, unless you give a full path.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
+- The `Piggy bank` category is built in, in its own `piggy bank` group with no goal. It can't be listed in `config.toml`.
 - Each category needs a name and can only be listed once, across all groups. Case is ignored, so `Food` and `food` count as the same category.
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
 - ExCal looks for `config.toml` next to the binary (or in the project folder when running from source), then in the current folder.

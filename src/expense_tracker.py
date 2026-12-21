@@ -4,12 +4,14 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 from amount import validate_amount
+from category import PIGGY_BANK_CATEGORY
 from category_manager import CategoryManager, match_name
 from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError
 from expense import Expense, check_number
 from periods import month_key, months_between, parse_month_start, parse_year, reportable_months
+from piggy_bank import PiggyBank
 from reports import (
     format_money,
     print_expenses,
@@ -45,6 +47,7 @@ class ExpenseTracker:
         self.goals = config.goals
         self.subscriptions_manager = subscriptions_manager
         self.category_manager = category_manager
+        self.piggy_bank = PiggyBank(config)
         # Loaded months, by month key. A loaded month is always in both.
         self._expenses: Dict[str, List[Expense]] = {}
         self._salaries: Dict[str, float] = {}
@@ -118,7 +121,10 @@ class ExpenseTracker:
             date=day.strftime("%Y-%m-%d"),
         )
         self.get_expenses(day).append(expense)
+        # The month is saved first, so a failure can only leave the balance behind
         self._save_month(day)
+        if expense.category == PIGGY_BANK_CATEGORY:
+            self.piggy_bank.adjust(expense.amount)
         print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}")
 
     def delete_expense(
@@ -132,8 +138,11 @@ class ExpenseTracker:
         if not 0 <= expense_id < len(expenses):
             raise ExCalError(f"No expense with ID {expense_id} in {month_key(target)}")
 
-        expenses.pop(expense_id)
+        expense = expenses.pop(expense_id)
         self._save_month(target)
+        if expense.category == PIGGY_BANK_CATEGORY:
+            # Never refused, so that a mistaken deposit can always be removed
+            self.piggy_bank.adjust(-expense.amount)
         print("✓ Expense deleted successfully!")
 
     def view_all_expenses(

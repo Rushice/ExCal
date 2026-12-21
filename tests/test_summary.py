@@ -2,7 +2,7 @@ import pytest
 
 from category import BudgetBracket, Category
 
-NEEDS, WANTS, SAVINGS = BudgetBracket
+NEEDS, WANTS, SAVINGS = BudgetBracket.NEEDS, BudgetBracket.WANTS, BudgetBracket.SAVINGS
 
 
 @pytest.fixture

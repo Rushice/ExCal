@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Dict, List, Tuple
 
-from category import BudgetBracket
+from category import CONFIGURABLE_BRACKETS, BudgetBracket
 from category_manager import CategoryManager
 from expense import Expense
 from periods import format_months
@@ -65,8 +65,8 @@ def _totals_by_bracket(
     expenses: List[Expense], category_manager: CategoryManager
 ) -> Dict[str, Dict[str, float]]:
     """Return the total of each category, grouped by budget bracket."""
-    # Include every bracket, so that an empty one is visible
-    brackets: Dict[str, Dict[str, float]] = {bracket: {} for bracket in BudgetBracket}
+    # Include every bracket with a goal, so that an empty one is visible
+    brackets: Dict[str, Dict[str, float]] = {bracket: {} for bracket in CONFIGURABLE_BRACKETS}
     for expense in expenses:
         category = category_manager.get_category(expense.category)
         bracket = category.budget_bracket if category else "not in config"
@@ -104,7 +104,7 @@ def _print_goal_breakdown(
 
         bracket_total = sum(amount for _, amount in rows)
         line = _breakdown_line(bracket.capitalize(), bracket_total, salary)
-        if isinstance(bracket, BudgetBracket):
+        if bracket in goals:
             goal = goals[bracket]
             comparison = _compare_with_goal(bracket, bracket_total, salary * goal / 100)
             line += f" {f'{goal:g}%':>7}  {comparison}"
