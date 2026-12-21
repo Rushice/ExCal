@@ -120,6 +120,9 @@ def test_salary_can_be_zero(tracker, data_dir):
          "category must be text"),
         ('{"expenses": [{"amount": 5, "category": "Food", "description": "x", "date": 5}]}',
          "date must be text"),
+        ('{"expenses": [{"amount": 5, "category": "Food", "description": "x", "date": "2024-01-01", '
+         '"from_piggy_bank": "yes"}]}',
+         "from_piggy_bank must be true or false"),
     ],
 )
 def test_wrong_types_are_reported_as_corrupt(tracker, data_dir, content, reason):

@@ -4,7 +4,7 @@ import tomllib
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from category import BudgetBracket, Category
+from category import CONFIGURABLE_BRACKETS, PIGGY_BANK, BudgetBracket, Category
 from errors import ExCalError
 
 CONFIG_NAME = "config.toml"
@@ -75,7 +75,7 @@ class Config:
         return self.config_path.resolve().parent / value
 
     def _parse_categories(self, config_data: dict) -> List[Category]:
-        brackets = ", ".join(BudgetBracket)
+        brackets = ", ".join(CONFIGURABLE_BRACKETS)
         table = config_data.get("categories", {})
         if not isinstance(table, dict):
             raise ExCalError(
@@ -86,18 +86,22 @@ class Config:
         categories = []
         seen = set()
         for name, items in table.items():
-            try:
-                bracket = BudgetBracket(name)
-            except ValueError as e:
+            if name not in CONFIGURABLE_BRACKETS:
                 raise ExCalError(
                     f"Unknown budget bracket '{name}' in {self.config_path}. Use {brackets}"
-                ) from e
+                )
+            bracket = BudgetBracket(name)
             if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
                 raise ExCalError(f"'{name}' in {self.config_path} must be a list of category names")
             for item in items:
                 key = item.strip().casefold()  # Categories are matched ignoring case
                 if not key:
                     raise ExCalError(f"'{name}' in {self.config_path} has a category with no name")
+                if PIGGY_BANK.has_name(key):
+                    raise ExCalError(
+                        f"Category '{item}' is reserved for the built-in {PIGGY_BANK.name} "
+                        f"category. Remove it from {self.config_path}"
+                    )
                 if key in seen:
                     raise ExCalError(f"Category '{item}' is listed more than once in {self.config_path}")
                 seen.add(key)

@@ -65,13 +65,14 @@ def test_mistakes_do_not_end_the_session(repl, line, message):
     assert "- Food (needs)" in out
 
 
-def test_new_subscription_shows_in_a_month_already_viewed(repl):
+def test_new_subscription_reaches_a_month_already_viewed(repl):
     out, _ = repl(
         "view -y 2024 -m 1",
         "subscriptions add 10 Fun Music 2023-05-01",
+        "add 5 Food lunch -d 2024-01-02",
         "view -y 2024 -m 1",
     )
-    assert out.index("No expenses recorded yet.") < out.index("Total Expenses: $10.00")
+    assert out.index("No expenses recorded yet.") < out.index("Total Expenses: $15.00")
 
 
 def test_changes_from_another_window_are_kept(repl, tmp_path):
@@ -94,7 +95,13 @@ def test_ways_to_leave(repl, last):
 
 @pytest.mark.parametrize(
     "line, expected",
-    [("help", "subscriptions"), ("help add", "--date"), ("help subscriptions add", "start date")],
+    [
+        ("help", "subscriptions"),
+        ("help", "piggybank"),
+        ("help add", "--date"),
+        ("help subscriptions add", "start date"),
+        ("help piggybank set", "balance"),
+    ],
 )
 def test_help(repl, line, expected):
     out, _ = repl(line, "exit")
@@ -128,3 +135,38 @@ def test_subscriptions_alone_lists_them(repl):
     )
     assert "No subscriptions yet." in out
     assert out.count("Music") == 2  # The added message, then the list
+
+
+def test_piggy_bank_commands(repl):
+    out, err = repl(
+        "piggybank",
+        "piggybank set 2000",
+        'add 500 piggy "Japan" -d 2024-01-02',
+        "piggybank show",
+        "help piggybank",
+        "exit",
+    )
+    assert err == ""
+    assert "Piggy bank balance: $0.00" in out
+    assert "✓ Piggy bank balance set from $0.00 to $2,000.00" in out
+    assert "Piggy bank balance: $2,500.00" in out
+    assert "piggybank [-h] {show,set}" in out
+
+
+def test_piggy_bank_from_the_command_line(repl):
+    repl(argv=["piggybank", "set", "12.5"])
+    assert "Piggy bank balance: $12.50" in repl(argv=["piggybank"]).out
+
+
+def test_paying_from_the_piggy_bank(repl):
+    out, err = repl(
+        "piggybank set 100",
+        'add 30 Fun "Concert" -d 2024-01-02 --from-piggybank',
+        'subscriptions add 5 Fun "Game" 2024-01-01 --from-piggybank',
+        "piggybank",
+        "exit",
+    )
+    assert "paid from the piggy bank" in out
+    assert "Piggy bank balance: $70.00" in out
+    assert "unrecognized arguments: --from-piggybank" in err
+    assert "Added subscription" not in out

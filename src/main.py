@@ -27,6 +27,9 @@ Examples:
   %(prog)s delete 5                              # Delete this month's expense 5
   %(prog)s salary -a 4000                        # Set this month's salary
   %(prog)s subscriptions add 98 Others "Gym" 2026-07-05
+  %(prog)s add 500 "Piggy bank" "Japan"          # Deposit into the piggy bank
+  %(prog)s add 2500 Travel "Flights" --from-piggybank  # Pay from the piggy bank
+  %(prog)s piggybank set 2000                    # Overwrite the piggy bank balance
         """,
     )
 
@@ -46,6 +49,10 @@ Examples:
     add_parser.add_argument("category", type=str)
     add_parser.add_argument("description", type=str)
     add_parser.add_argument("-d", "--date", type=str, help="YYYY-MM-DD, default: today")
+    add_parser.add_argument(
+        "--from-piggybank", action="store_true",
+        help="Pay from the piggy bank balance instead of the month's budget",
+    )
 
     # Delete
     delete_parser = subparsers.add_parser("delete", help="Delete an expense")
@@ -102,6 +109,17 @@ Examples:
     subscription_delete_parser = subscription_subparser.add_parser("delete", help="Delete a subscription expense")
     subscription_delete_parser.add_argument("id", type=int, help="ID of the subscription to delete")
 
+    # Piggy bank
+    piggybank_parser = subparsers.add_parser(
+        "piggybank", help="View or set the piggy bank balance",
+        description="Show the piggy bank balance, or overwrite it. "
+        "Add a deposit with: add <amount> \"Piggy bank\" <description>",
+    )
+    piggybank_subparser = piggybank_parser.add_subparsers(dest="piggybank_command", help="Piggy bank commands")
+    piggybank_subparser.add_parser("show", help="Show the balance (the default)")
+    piggybank_set_parser = piggybank_subparser.add_parser("set", help="Overwrite the balance")
+    piggybank_set_parser.add_argument("amount", type=float, help="New balance, 0 or more")
+
     return parser
 
 
@@ -120,7 +138,8 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
     match args.command:
         case "add":
             tracker.add_expense(
-                args.amount, args.category, args.description, args.date
+                args.amount, args.category, args.description, args.date,
+                args.from_piggybank,
             )
         case "delete":
             tracker.delete_expense(args.id, args.year, args.month)
@@ -152,6 +171,12 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
                     )
                 case "delete":
                     subscription_manager.delete_subscription(args.id)
+        case "piggybank":
+            match args.piggybank_command:
+                case "show" | None:
+                    tracker.piggy_bank.print_balance()
+                case "set":
+                    tracker.piggy_bank.set_balance(args.amount)
         case _:
             parser.print_help()
 

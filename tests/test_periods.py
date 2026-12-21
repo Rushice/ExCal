@@ -51,15 +51,17 @@ def test_year_summary_adds_up_salaries_and_expenses(tracker, capsys):
     assert "Remaining Budget: $2,500.00" in out
 
 
-def test_current_year_skips_future_months_unless_they_have_a_file(tracker, capsys):
+def test_year_skips_months_without_a_file(tracker, capsys):
     tracker.subscriptions_manager.add_subscription(10, "Bills", "Gym", "2023-07-05")
+    tracker.add_expense(5, "Food", "lunch", "2024-02-01")
+    capsys.readouterr()
     tracker.view_summary("2024")
-    assert "Total Expenses: $30.00" in capsys.readouterr().out  # January to March
+    assert "Total Expenses: $15.00" in capsys.readouterr().out  # Only February's Gym and lunch
 
     tracker.add_expense(5, "Food", "planned", "2024-06-01")
     capsys.readouterr()
     tracker.view_summary("2024")
-    assert "Total Expenses: $45.00" in capsys.readouterr().out  # June's Gym and expense too
+    assert "Total Expenses: $30.00" in capsys.readouterr().out  # June's Gym and expense too
 
 
 def test_delete_with_a_year_needs_a_month(tracker):

@@ -9,7 +9,8 @@ from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError
 from expense import Expense, check_number
-from periods import month_key, months_between, parse_month_start, parse_year, reportable_months
+from periods import month_key, months_between, parse_month_start, parse_year, saved_months_between
+from piggy_bank import PiggyBank
 from reports import (
     format_money,
     print_expenses,
@@ -45,9 +46,12 @@ class ExpenseTracker:
         self.goals = config.goals
         self.subscriptions_manager = subscriptions_manager
         self.category_manager = category_manager
+        self.piggy_bank = PiggyBank(config)
         # Loaded months, by month key. A loaded month is always in both.
         self._expenses: Dict[str, List[Expense]] = {}
         self._salaries: Dict[str, float] = {}
+        # The automatic deposits of loaded months that have never been saved, by month key
+        self._unsaved_deposits: Dict[str, float] = {}
 
     # ── storage ───────────────────────────────────────────────────────────────
 
@@ -67,10 +71,14 @@ class ExpenseTracker:
         path = self.data_folder / key
         if not path.exists():
             # A new month starts with the subscriptions that are active by then
-            self._expenses[key] = self.subscriptions_manager.get_subscriptions_for_month(
+            expenses = self.subscriptions_manager.get_subscriptions_for_month(
                 month.year, month.month
             )
+            self._expenses[key] = expenses
             self._salaries[key] = 0
+            # Counted now, so the deposits the month started with reach the balance
+            # even if the first change deletes one
+            self._unsaved_deposits[key] = sum(e.amount for e in expenses if e.is_deposit)
             return
 
         data = read_json(path)
@@ -96,7 +104,13 @@ class ExpenseTracker:
         except ExCalError:
             # Drop the unsaved changes so the next access reloads what is on disk
             del self._expenses[key], self._salaries[key]
+            self._unsaved_deposits.pop(key, None)
             raise
+
+        # Automatic deposits reach the balance when their month is first saved (ADR 0001)
+        deposits = self._unsaved_deposits.pop(key, 0)
+        if deposits:
+            self.piggy_bank.adjust(deposits)
 
     def _saved_months(self) -> List[datetime]:
         """The months that have a file, in order."""
@@ -108,7 +122,12 @@ class ExpenseTracker:
     # ── commands ──────────────────────────────────────────────────────────────
 
     def add_expense(
-        self, amount: float, category: str, description: str, date: Optional[str] = None
+        self,
+        amount: float,
+        category: str,
+        description: str,
+        date: Optional[str] = None,
+        from_piggy_bank: bool = False,
     ) -> None:
         day = datetime.now() if date is None else parse_datetime(date)
         expense = Expense(
@@ -116,10 +135,17 @@ class ExpenseTracker:
             category=self.category_manager.match_category_name(category),
             description=description,
             date=day.strftime("%Y-%m-%d"),
+            from_piggy_bank=from_piggy_bank,
         )
-        self.get_expenses(day).append(expense)
+        expenses = self.get_expenses(day)
+        if from_piggy_bank:
+            self.piggy_bank.check_purchase(expense, self._unsaved_deposits.get(month_key(day), 0))
+        expenses.append(expense)
+        # The month is saved first, so a failure can only leave the balance behind
         self._save_month(day)
-        print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}")
+        self.piggy_bank.record(expense)
+        paid_from = ", paid from the piggy bank" if from_piggy_bank else ""
+        print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid_from}")
 
     def delete_expense(
         self, expense_id: int, year: Optional[str] = None, month: Optional[str] = None
@@ -132,8 +158,9 @@ class ExpenseTracker:
         if not 0 <= expense_id < len(expenses):
             raise ExCalError(f"No expense with ID {expense_id} in {month_key(target)}")
 
-        expenses.pop(expense_id)
+        expense = expenses.pop(expense_id)
         self._save_month(target)
+        self.piggy_bank.unrecord(expense)
         print("✓ Expense deleted successfully!")
 
     def view_all_expenses(
@@ -208,7 +235,14 @@ class ExpenseTracker:
         no_salary = [m for m in months if self.get_expenses(m) and not self.get_salary(m)]
         if salary and no_salary:
             warn_missing_salaries(no_salary)
-        print_summary(label, expenses, salary, self.goals, self.category_manager)
+        print_summary(
+            label,
+            expenses,
+            salary,
+            self.goals,
+            self.category_manager,
+            self.piggy_bank.balance,
+        )
 
     # ── choosing what to report on ────────────────────────────────────────────
 
@@ -218,13 +252,16 @@ class ExpenseTracker:
         """Return a label and the months to report on. A year without a month means all of it."""
         if year is None or month is not None:
             target = parse_month_start(year, month)
-            return month_key(target), [target]
+            if target in self._saved_months():
+                return month_key(target), [target]
+            warn_missing_months([target])
+            return month_key(target), []
 
         number = parse_year(year)
         start, end = datetime(number, 1, 1), datetime(number, 12, 1)
         # Months still to come are expected to be missing, so only check up to now
         self._warn_unsaved_months(start, min(end, datetime.now()))
-        return str(number), reportable_months(start, end, self._saved_months())
+        return str(number), saved_months_between(start, end, self._saved_months())
 
     def _months_in_range(
         self, from_date: Optional[str], to_date: Optional[str]
@@ -238,7 +275,7 @@ class ExpenseTracker:
             raise ExCalError("--from must not be after --to")
 
         self._warn_unsaved_months(start, end or datetime.now())
-        months = reportable_months(start, end or datetime.max, self._saved_months())
+        months = saved_months_between(start, end or datetime.max, self._saved_months())
         return months, start.strftime("%Y-%m-%d"), end and end.strftime("%Y-%m-%d")
 
     def _warn_unsaved_months(self, start: datetime, end: datetime) -> None:
