@@ -51,6 +51,8 @@ class ExpenseTracker:
         # Loaded months, by month key. A loaded month is always in both.
         self._expenses: Dict[str, List[Expense]] = {}
         self._salaries: Dict[str, float] = {}
+        # The automatic deposits of loaded months that have never been saved, by month key
+        self._unsaved_deposits: Dict[str, float] = {}
 
     # ── storage ───────────────────────────────────────────────────────────────
 
@@ -70,10 +72,16 @@ class ExpenseTracker:
         path = self.data_folder / key
         if not path.exists():
             # A new month starts with the subscriptions that are active by then
-            self._expenses[key] = self.subscriptions_manager.get_subscriptions_for_month(
+            expenses = self.subscriptions_manager.get_subscriptions_for_month(
                 month.year, month.month
             )
+            self._expenses[key] = expenses
             self._salaries[key] = 0
+            # Counted now, so the deposits the month started with reach the balance
+            # even if the first change deletes one
+            self._unsaved_deposits[key] = sum(
+                e.amount for e in expenses if e.category == PIGGY_BANK_CATEGORY
+            )
             return
 
         data = read_json(path)
@@ -99,7 +107,13 @@ class ExpenseTracker:
         except ExCalError:
             # Drop the unsaved changes so the next access reloads what is on disk
             del self._expenses[key], self._salaries[key]
+            self._unsaved_deposits.pop(key, None)
             raise
+
+        # Automatic deposits reach the balance when their month is first saved (ADR 0001)
+        deposits = self._unsaved_deposits.pop(key, 0)
+        if deposits:
+            self.piggy_bank.adjust(deposits)
 
     def _saved_months(self) -> List[datetime]:
         """The months that have a file, in order."""
