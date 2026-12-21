@@ -101,6 +101,8 @@ def test_ways_to_leave(repl, last):
         ("help add", "--date"),
         ("help subscriptions add", "start date"),
         ("help piggybank set", "balance"),
+        ("help piggybank deposit", "negative"),
+        ("help piggybank deposits set", "difference"),
     ],
 )
 def test_help(repl, line, expected):
@@ -141,7 +143,9 @@ def test_piggy_bank_commands(repl):
     out, err = repl(
         "piggybank",
         "piggybank set 2000",
-        'add 500 piggy "Japan" -d 2024-01-02',
+        "piggybank deposit 500 -y 2024 -m 1",
+        "piggybank deposit -100 -y 2024 -m 1",
+        "piggybank deposits set 300 -y 2024 -m 1",
         "piggybank show",
         "help piggybank",
         "exit",
@@ -149,8 +153,11 @@ def test_piggy_bank_commands(repl):
     assert err == ""
     assert "Piggy bank balance: $0.00" in out
     assert "✓ Piggy bank balance set from $0.00 to $2,000.00" in out
-    assert "Piggy bank balance: $2,500.00" in out
-    assert "piggybank [-h] {show,set}" in out
+    assert "✓ Deposited $500.00 into the piggy bank for 2024-01" in out
+    assert "✓ Took $100.00 out of the piggy bank for 2024-01" in out
+    assert "✓ Deposits set from $400.00 to $300.00 for 2024-01" in out
+    assert "Piggy bank balance: $2,300.00" in out
+    assert "piggybank [-h] {show,set,deposit,deposits}" in out
 
 
 def test_piggy_bank_from_the_command_line(repl):

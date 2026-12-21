@@ -76,8 +76,9 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal subscriptions add 98 Others "Gym" 2026-07-05` | Add a subscription with its start date |
 | `excal subscriptions update 0 105 Others "Gym" 2026-07-05` | Replace the details of subscription 0 |
 | `excal subscriptions delete 0` | Delete subscription 0 |
-| `excal add 500 "Piggy bank" "Japan"` | Deposit into the piggy bank |
-| `excal subscriptions add 300 "Piggy bank" "Japan" 2026-07-01` | Deposit into the piggy bank every month |
+| `excal piggybank deposit 500` | Deposit into the piggy bank this month |
+| `excal piggybank deposit -100 -m 3` | Take a mistaken deposit back out of March |
+| `excal piggybank deposits set 400 -m 3` | Overwrite March's deposits |
 | `excal add 2500 Travel "Flights" --from-piggybank` | Pay for an expense from the piggy bank |
 | `excal piggybank` | View the piggy bank balance |
 | `excal piggybank set 2000` | Overwrite the piggy bank balance |
@@ -86,13 +87,13 @@ Run `excal -h` to list the commands, or add `-h` to a command to see its options
 
 Categories ignore upper and lower case, and the start of a name is enough if it fits only one category, such as `trans` for `Transport`. If you mistype one, nothing is saved and ExCal suggests the closest match.
 
-You can combine the `view` filters and sorting, for example `excal view -y 2026 -c Food -s amount -r`. Sort by `date`, `amount`, `category` or `description`. A date range can't be combined with `-y` or `-m`. The total under the table adds up every row shown. If any rows are piggy bank deposits or purchases, a Budgeted line underneath shows the part that counts against your budget, the same figure as the summary's Total Expenses.
+You can combine the `view` filters and sorting, for example `excal view -y 2026 -c Food -s amount -r`. Sort by `date`, `amount`, `category` or `description`. A date range can't be combined with `-y` or `-m`. The total under the table adds up every row shown. If any rows are piggy bank purchases, a Budgeted line underneath shows the part that counts against your budget, the same figure as the summary's Total Expenses. If the months shown have piggy bank deposits, a Piggy-banked line shows their total; it is left out when you filter by category or date range, since deposits have neither.
 
-A month is only tracked once something is saved in it. Views and summaries skip months that have no saved data, subscriptions included, and warn you about them, whether you ask for one month, a whole year or a date range. Whole-year summaries also warn you about months that have expenses but no salary, since those make your goals look worse than they are.
+A month is only tracked once something is saved in it. Views and summaries skip months that have no saved data, subscriptions included, and warn you about them, whether you ask for one month, a whole year or a date range. Whole-year summaries also warn you about months that have expenses or deposits but no salary, since those make your goals look worse than they are.
 
 In the summary breakdown, your remaining budget counts as savings. The comparison with your goals needs a salary; without one, only each share of your expenses is shown. Expenses whose category is no longer in `config.toml` are grouped under "Not in config".
 
-Piggy bank deposits come out of your salary first, so your goals and percentages are based on your salary minus deposits, and the remaining budget is your salary minus deposits and expenses. If deposits use up the whole salary, only each share of your expenses is shown. Deposits and piggy bank purchases are left out of Total Expenses and the breakdown; purchases are left out of the month's budget because earlier deposits already paid for them. After the breakdown, a Piggy bank section shows what you deposited and spent from the piggy bank in the period, and the current balance. It is left out if the period has neither and the balance is $0.00.
+Piggy bank deposits come out of your salary first, so your goals and percentages are based on your salary minus deposits, and the remaining budget is your salary minus deposits and expenses. If deposits use up the whole salary, only each share of your expenses is shown. Piggy bank purchases are left out of Total Expenses and the breakdown; purchases are left out of the month's budget because earlier deposits already paid for them. After the breakdown, a Piggy bank section shows what you deposited and spent from the piggy bank in the period, and the current balance. It is left out if the period has neither and the balance is $0.00.
 
 Expense IDs restart every month, so use the ID together with its month when deleting.
 
@@ -102,10 +103,10 @@ A month takes its subscriptions from your current list when you first add or del
 
 The piggy bank holds money you set aside for a big future purchase, such as a trip or an expensive item. It has a single running balance that isn't tied to any month.
 
-- A **deposit** is an expense in the built-in **Piggy bank** category, such as `excal add 500 "Piggy bank" "Japan"` or `excal add 500 piggy "Japan"`. It is listed in `view` like any other expense and adds its amount to the balance. Use `-d` to date it.
-- An **automatic deposit** is a subscription in the Piggy bank category, such as `excal subscriptions add 300 "Piggy bank" "Japan" 2026-07-01`. It reaches the balance when its month is first saved, the same moment subscriptions become fixed in that month: when you first add or delete an expense or set a salary in it. Viewing or summarising a month doesn't save it, so a month you never change never adds its automatic deposit, and views and summaries skip that month. Deleting the automatic deposit as that month's first change leaves the balance as it was, and updating or deleting the subscription doesn't change months already saved or the balance.
-- A **piggy bank purchase** is an expense paid from the piggy bank, such as `excal add 2500 Travel "Flights" --from-piggybank`. It keeps its real category, so `view -c Travel` still finds it, and `view` marks it "(paid from piggy bank)". It takes its amount out of the balance and is left out of the month's budget in the summary. ExCal refuses it, saving nothing, if it is more than the balance or if its category is Piggy bank. Only `add` has `--from-piggybank`; subscriptions can't be paid from the piggy bank.
-- Deleting a deposit takes its amount back out of the balance, even if that leaves the balance below zero. Deleting a piggy bank purchase puts its amount back. Deleting any other expense leaves the balance alone.
+- A **deposit** is money you put into the piggy bank in a month, such as `excal piggybank deposit 500`. Each month keeps a running total of its deposits rather than a line for each one, so deposits aren't listed as expenses. Each deposit adds to the month's total and the balance. Use `-y` and `-m` for another month.
+- To correct a mistake, deposit a negative amount, such as `excal piggybank deposit -100`, or overwrite the month's total with `excal piggybank deposits set 400`, which moves the balance by the difference. A month's total can't go below $0.00, but the balance can.
+- A **piggy bank purchase** is an expense paid from the piggy bank, such as `excal add 2500 Travel "Flights" --from-piggybank`. It keeps its real category, so `view -c Travel` still finds it, and `view` marks it "(paid from piggy bank)". It takes its amount out of the balance and is left out of the month's budget in the summary. ExCal refuses it, saving nothing, if it is more than the balance. Only `add` has `--from-piggybank`; subscriptions can't be paid from the piggy bank.
+- Deleting a piggy bank purchase puts its amount back. Deleting any other expense leaves the balance alone.
 - `excal piggybank` shows the balance, which is $0.00 until you deposit or set it.
 - `excal piggybank set 2000` overwrites the balance, for money you set aside before using ExCal or to correct it. It shows the old and new balance.
 
@@ -146,7 +147,6 @@ wants = 30
 
 - `dataFolder` is relative to the folder containing `config.toml`, unless you give a full path.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
-- The `Piggy bank` category is built in, in its own `piggy bank` group with no goal. It can't be listed in `config.toml`.
 - Each category needs a name and can only be listed once, across all groups. Case is ignored, so `Food` and `food` count as the same category.
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
 - ExCal looks for `config.toml` next to the binary (or in the project folder when running from source), then in the current folder.

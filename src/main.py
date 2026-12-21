@@ -27,7 +27,7 @@ Examples:
   %(prog)s delete 5                              # Delete this month's expense 5
   %(prog)s salary -a 4000                        # Set this month's salary
   %(prog)s subscriptions add 98 Others "Gym" 2026-07-05
-  %(prog)s add 500 "Piggy bank" "Japan"          # Deposit into the piggy bank
+  %(prog)s piggybank deposit 500                 # Deposit into the piggy bank
   %(prog)s add 2500 Travel "Flights" --from-piggybank  # Pay from the piggy bank
   %(prog)s piggybank set 2000                    # Overwrite the piggy bank balance
         """,
@@ -111,14 +111,33 @@ Examples:
 
     # Piggy bank
     piggybank_parser = subparsers.add_parser(
-        "piggybank", help="View or set the piggy bank balance",
-        description="Show the piggy bank balance, or overwrite it. "
-        "Add a deposit with: add <amount> \"Piggy bank\" <description>",
+        "piggybank", help="Deposit into the piggy bank, or view or set its balance",
+        description="Deposit into the piggy bank, or show or overwrite its balance. "
+        "Each month keeps a running total of what was deposited.",
     )
     piggybank_subparser = piggybank_parser.add_subparsers(dest="piggybank_command", help="Piggy bank commands")
     piggybank_subparser.add_parser("show", help="Show the balance (the default)")
     piggybank_set_parser = piggybank_subparser.add_parser("set", help="Overwrite the balance")
     piggybank_set_parser.add_argument("amount", type=float, help="New balance, 0 or more")
+    piggybank_deposit_parser = piggybank_subparser.add_parser(
+        "deposit", help="Add to a month's deposits and the balance",
+        description="Add to a month's deposits and the balance. "
+        "A negative amount takes a mistaken deposit back out.",
+    )
+    piggybank_deposit_parser.add_argument("amount", type=float, help="Amount to deposit; negative to take some back out")
+    piggybank_deposit_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    piggybank_deposit_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
+    piggybank_deposits_parser = piggybank_subparser.add_parser("deposits", help="Correct a month's deposits")
+    piggybank_deposits_subparser = piggybank_deposits_parser.add_subparsers(
+        dest="deposits_command", required=True, help="Deposits commands",
+    )
+    deposits_set_parser = piggybank_deposits_subparser.add_parser(
+        "set", help="Overwrite a month's deposits",
+        description="Overwrite a month's deposits, moving the balance by the difference.",
+    )
+    deposits_set_parser.add_argument("amount", type=float, help="New total for the month, 0 or more")
+    deposits_set_parser.add_argument("-y", "--year", type=str, help="YYYY for year, default: current year")
+    deposits_set_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
     return parser
 
@@ -177,6 +196,10 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
                     tracker.piggy_bank.print_balance()
                 case "set":
                     tracker.piggy_bank.set_balance(args.amount)
+                case "deposit":
+                    tracker.deposit(args.amount, args.year, args.month)
+                case "deposits":
+                    tracker.set_deposits(args.amount, args.year, args.month)
         case _:
             parser.print_help()
 

@@ -17,8 +17,8 @@ def print_expenses(rows: List[Tuple[int, Expense]]) -> None:
     """
     Print a table of expenses with their IDs, and their total.
 
-    If any are deposits or piggy bank purchases, also print the part of the total
-    that counts against the budget, as the summary does.
+    If any are piggy bank purchases, also print the part of the total that counts
+    against the budget, as the summary does.
     """
     print(f"\n{'ID':<5} {'Date':<12} {'Category':<20} {'Amount':<10} {'Description'}")
     print("-" * 80)
@@ -54,6 +54,7 @@ def print_summary(
     label: str,
     expenses: List[Expense],
     salary: float,
+    deposited: float,
     goals: Dict[BudgetBracket, float],
     category_manager: CategoryManager,
     piggy_bank_balance: float,
@@ -64,7 +65,6 @@ def print_summary(
     Deposits come out of salary first, so goals apply to what's left, and piggy bank
     purchases were paid for by earlier deposits, so they are left out.
     """
-    deposited = sum(e.amount for e in expenses if e.is_deposit)
     budgeted = [e for e in expenses if e.is_budgeted]
     total = sum(e.amount for e in budgeted)
     salary_after_deposits = salary - deposited

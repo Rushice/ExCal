@@ -15,7 +15,7 @@ The income recorded for one month.
 _Avoid_: Income, pay
 
 **Budget bracket**:
-The group a category belongs to: needs, wants, savings, or piggy bank. Only needs, wants and savings have goals.
+The group a category belongs to: needs, wants or savings. Each has a goal.
 _Avoid_: Group, bucket
 
 **Goal**:
@@ -37,12 +37,8 @@ The single running balance of money set aside for a big future purchase, such as
 _Avoid_: Savings goal, fund, pot, jar
 
 **Deposit**:
-Money put into the piggy bank on a given date, either by hand or automatically each month. It is listed alongside expenses.
+Money put into the piggy bank in a month. Each month keeps a running total of its deposits, not a line for each one, and deposits are not expenses.
 _Avoid_: Contribution, transfer, top-up
-
-**Automatic deposit**:
-A deposit that repeats every month from a start date, the way a subscription does.
-_Avoid_: Recurring deposit, standing order
 
 **Piggy bank purchase**:
 An expense paid from the piggy bank's balance instead of the month's budget. It keeps its real category.

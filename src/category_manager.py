@@ -1,7 +1,7 @@
 from difflib import get_close_matches
 from typing import Iterable, Optional
 
-from category import PIGGY_BANK, Category
+from category import Category
 from config import Config
 from errors import ExCalError
 
@@ -46,8 +46,7 @@ def _join_or(names: list[str]) -> str:
 
 class CategoryManager:
     def __init__(self, config: Config):
-        # The configured categories, then the built-in Piggy bank
-        self.categories = [*config.categories, PIGGY_BANK]
+        self.categories = list(config.categories)
 
     def print_categories(self):
         print("Categories:")

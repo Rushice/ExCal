@@ -4,7 +4,7 @@ import tomllib
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from category import CONFIGURABLE_BRACKETS, PIGGY_BANK, BudgetBracket, Category
+from category import CONFIGURABLE_BRACKETS, BudgetBracket, Category
 from errors import ExCalError
 
 CONFIG_NAME = "config.toml"
@@ -97,11 +97,6 @@ class Config:
                 key = item.strip().casefold()  # Categories are matched ignoring case
                 if not key:
                     raise ExCalError(f"'{name}' in {self.config_path} has a category with no name")
-                if PIGGY_BANK.has_name(key):
-                    raise ExCalError(
-                        f"Category '{item}' is reserved for the built-in {PIGGY_BANK.name} "
-                        f"category. Remove it from {self.config_path}"
-                    )
                 if key in seen:
                     raise ExCalError(f"Category '{item}' is listed more than once in {self.config_path}")
                 seen.add(key)

@@ -1,3 +1,4 @@
+import math
 import re
 from datetime import datetime
 from pathlib import Path
@@ -34,7 +35,10 @@ SORT_KEYS = {
 
 
 class ExpenseTracker:
-    """Stores the expenses and salary of each month, and runs the commands that use them."""
+    """
+    Stores the expenses, salary and piggy bank deposits of each month, and runs the
+    commands that use them.
+    """
 
     def __init__(
         self,
@@ -47,11 +51,10 @@ class ExpenseTracker:
         self.subscriptions_manager = subscriptions_manager
         self.category_manager = category_manager
         self.piggy_bank = PiggyBank(config)
-        # Loaded months, by month key. A loaded month is always in both.
+        # Loaded months, by month key. A loaded month is always in all three.
         self._expenses: Dict[str, List[Expense]] = {}
         self._salaries: Dict[str, float] = {}
-        # The automatic deposits of loaded months that have never been saved, by month key
-        self._unsaved_deposits: Dict[str, float] = {}
+        self._deposits: Dict[str, float] = {}
 
     # ── storage ───────────────────────────────────────────────────────────────
 
@@ -62,6 +65,11 @@ class ExpenseTracker:
     def get_salary(self, month: datetime) -> float:
         self._load_month(month)
         return self._salaries[month_key(month)]
+
+    def get_deposits(self, month: datetime) -> float:
+        """The month's running total of piggy bank deposits (ADR 0002)."""
+        self._load_month(month)
+        return self._deposits[month_key(month)]
 
     def _load_month(self, month: datetime) -> None:
         key = month_key(month)
@@ -76,9 +84,7 @@ class ExpenseTracker:
             )
             self._expenses[key] = expenses
             self._salaries[key] = 0
-            # Counted now, so the deposits the month started with reach the balance
-            # even if the first change deletes one
-            self._unsaved_deposits[key] = sum(e.amount for e in expenses if e.is_deposit)
+            self._deposits[key] = 0
             return
 
         data = read_json(path)
@@ -87,30 +93,28 @@ class ExpenseTracker:
             if salary is None:
                 salary = 0
             check_number("salary", salary)
+            deposited = data.get("deposited", 0)
+            check_number("deposited", deposited)
             expenses = [Expense.from_dict(e) for e in data.get("expenses", [])]
         except (AttributeError, TypeError) as e:
             raise corrupt_file_error(path, e) from e
         self._expenses[key] = expenses
         self._salaries[key] = salary
+        self._deposits[key] = deposited
 
     def _save_month(self, month: datetime) -> None:
         key = month_key(month)
         data = {
             "salary": self._salaries[key],
+            "deposited": self._deposits[key],
             "expenses": [e.to_dict() for e in self._expenses[key]],
         }
         try:
             write_json(self.data_folder / key, data)
         except ExCalError:
             # Drop the unsaved changes so the next access reloads what is on disk
-            del self._expenses[key], self._salaries[key]
-            self._unsaved_deposits.pop(key, None)
+            del self._expenses[key], self._salaries[key], self._deposits[key]
             raise
-
-        # Automatic deposits reach the balance when their month is first saved (ADR 0001)
-        deposits = self._unsaved_deposits.pop(key, 0)
-        if deposits:
-            self.piggy_bank.adjust(deposits)
 
     def _saved_months(self) -> List[datetime]:
         """The months that have a file, in order."""
@@ -139,7 +143,7 @@ class ExpenseTracker:
         )
         expenses = self.get_expenses(day)
         if from_piggy_bank:
-            self.piggy_bank.check_purchase(expense, self._unsaved_deposits.get(month_key(day), 0))
+            self.piggy_bank.check_purchase(expense)
         expenses.append(expense)
         # The month is saved first, so a failure can only leave the balance behind
         self._save_month(day)
@@ -198,12 +202,17 @@ class ExpenseTracker:
         elif reverse:
             rows.reverse()
 
+        filtered = bool(categories) or first is not None
         if rows:
             print_expenses(rows)
-        elif categories or first is not None:
+        elif filtered:
             print("\nNo matching expenses.")
         else:
             print("\nNo expenses recorded yet.")
+        # Deposits are a monthly total with no date or category, so filters can't pick them
+        deposited = 0 if filtered else sum(self.get_deposits(m) for m in months)
+        if deposited:
+            print(f"Piggy-banked: {format_money(deposited)}")
 
     def set_salary(
         self, amount: float, year: Optional[str] = None, month: Optional[str] = None
@@ -223,22 +232,74 @@ class ExpenseTracker:
         target = parse_month_start(year, month)
         print(f"\nSalary for {month_key(target)}: {format_money(self.get_salary(target))}")
 
+    def deposit(
+        self, amount: float, year: Optional[str] = None, month: Optional[str] = None
+    ) -> None:
+        """
+        Add to the month's deposits and the balance. A negative amount takes a
+        mistaken deposit back out, but never below what the month has deposited.
+        """
+        if not math.isfinite(amount):
+            raise ExCalError("Amount must be a finite number")
+        amount = math.copysign(validate_amount(abs(amount)), amount)
+        target = parse_month_start(year, month)
+        key = month_key(target)
+
+        old_total = self.get_deposits(target)
+        new_total = round(old_total + amount, 2)
+        if new_total < 0:
+            raise ExCalError(
+                f"Can't take {format_money(-amount)} out of {key}'s deposits: "
+                f"only {format_money(old_total)} was deposited"
+            )
+        self._deposits[key] = new_total
+        # The month is saved first, so a failure can only leave the balance behind
+        self._save_month(target)
+        self.piggy_bank.adjust(amount)
+        if amount > 0:
+            done = f"Deposited {format_money(amount)} into"
+        else:
+            done = f"Took {format_money(-amount)} out of"
+        print(f"✓ {done} the piggy bank for {key}. Deposited this month: {format_money(new_total)}")
+
+    def set_deposits(
+        self, amount: float, year: Optional[str] = None, month: Optional[str] = None
+    ) -> None:
+        """Overwrite the month's deposits, moving the balance by the difference."""
+        target = parse_month_start(year, month)
+        key = month_key(target)
+        amount = validate_amount(amount, allow_zero=True)
+
+        old_total = self.get_deposits(target)
+        self._deposits[key] = amount
+        self._save_month(target)
+        self.piggy_bank.adjust(amount - old_total)
+        print(
+            f"✓ Deposits set from {format_money(old_total)} to {format_money(amount)} "
+            f"for {key}"
+        )
+
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> None:
         label, months = self._months_in_period(year, month)
         expenses = [e for m in months for e in self.get_expenses(m)]
         salary = sum(self.get_salary(m) for m in months)
-        if not expenses and not salary:
+        deposited = sum(self.get_deposits(m) for m in months)
+        if not expenses and not salary and not deposited:
             print(f"\nNo expenses recorded for {label}.")
             return
 
-        # Only months with expenses matter: they count against the other months' salary
-        no_salary = [m for m in months if self.get_expenses(m) and not self.get_salary(m)]
+        # Only months that spend or deposit matter: they count against the other months' salary
+        no_salary = [
+            m for m in months
+            if (self.get_expenses(m) or self.get_deposits(m)) and not self.get_salary(m)
+        ]
         if salary and no_salary:
             warn_missing_salaries(no_salary)
         print_summary(
             label,
             expenses,
             salary,
+            deposited,
             self.goals,
             self.category_manager,
             self.piggy_bank.balance,
