@@ -77,6 +77,7 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal subscriptions update 0 105 Others "Gym" 2026-07-05` | Replace the details of subscription 0 |
 | `excal subscriptions delete 0` | Delete subscription 0 |
 | `excal add 500 "Piggy bank" "Japan"` | Deposit into the piggy bank |
+| `excal subscriptions add 300 "Piggy bank" "Japan" 2026-07-01` | Deposit into the piggy bank every month |
 | `excal piggybank` | View the piggy bank balance |
 | `excal piggybank set 2000` | Overwrite the piggy bank balance |
 
@@ -99,6 +100,7 @@ A month takes its subscriptions from your current list until you first add or de
 The piggy bank holds money you set aside for a big future purchase, such as a trip or an expensive item. It has a single running balance that isn't tied to any month.
 
 - A **deposit** is an expense in the built-in **Piggy bank** category, such as `excal add 500 "Piggy bank" "Japan"` or `excal add 500 piggy "Japan"`. It is listed in `view` like any other expense and adds its amount to the balance. Use `-d` to date it.
+- An **automatic deposit** is a subscription in the Piggy bank category, such as `excal subscriptions add 300 "Piggy bank" "Japan" 2026-07-01`. It reaches the balance when its month is first saved, the same moment subscriptions become fixed in that month: when you first add or delete an expense or set a salary in it. Viewing or summarising a month doesn't save it, so a month you never change never adds its automatic deposit, even though `view` lists it. Deleting the automatic deposit as that month's first change leaves the balance as it was, and updating or deleting the subscription doesn't change months already saved or the balance.
 - Deleting a deposit takes its amount back out of the balance, even if that leaves the balance below zero. Deleting any other expense leaves the balance alone.
 - `excal piggybank` shows the balance, which is $0.00 until you deposit or set it.
 - `excal piggybank set 2000` overwrites the balance, for money you set aside before using ExCal or to correct it. It shows the old and new balance.
