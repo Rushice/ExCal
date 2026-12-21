@@ -1,6 +1,6 @@
 import pytest
 
-from category import BudgetBracket, Category
+from category import PIGGY_BANK, BudgetBracket, Category
 
 NEEDS, WANTS, SAVINGS = BudgetBracket.NEEDS, BudgetBracket.WANTS, BudgetBracket.SAVINGS
 
@@ -13,6 +13,7 @@ def summary(tracker, capsys):
         Category("Bills", NEEDS),
         Category("Eating out", WANTS),
         Category("Stocks", SAVINGS),
+        PIGGY_BANK,
     ]
 
     def run(*args):
@@ -20,11 +21,10 @@ def summary(tracker, capsys):
         tracker.view_summary(*args)
         out = capsys.readouterr().out
         _, _, table = out.partition("\n---")
-        rows = [
-            (line[:24].rstrip(), *line[24:].split(maxsplit=3))
-            for line in table.splitlines()[1:]
-            if line
-        ]
+        # The breakdown ends at the first blank line
+        lines = table.splitlines()[1:]
+        lines = lines[: lines.index("")] if "" in lines else lines
+        rows = [(line[:24].rstrip(), *line[24:].split(maxsplit=3)) for line in lines]
         return out, rows
 
     return run
@@ -142,3 +142,88 @@ def test_no_salary_warning_when_goals_are_unaffected(tracker, summary):
     tracker.set_salary(4000, "2023", "1")
     assert "No salary set" not in summary("2023")[0]  # Other months have no expenses
     assert "No salary set" not in summary("2023", "1")[0]
+
+
+def test_deposits_come_out_of_salary_before_goals(tracker, summary):
+    tracker.set_salary(4000, "2024", "1")
+    tracker.add_expense(2000, "Food", "a", "2024-01-02")
+    tracker.add_expense(800, "Eating out", "b", "2024-01-03")
+    tracker.add_expense(500, "Piggy bank", "Japan", "2024-01-04")
+    out, rows = summary("2024", "1")
+    assert "Total Expenses: $2,800.00" in out
+    assert "Remaining Budget: $700.00" in out
+    assert rows == [
+        ("Needs", "$2,000.00", "57.1%", "50%", "$250.00 over"),
+        ("  Food", "$2,000.00", "57.1%"),
+        ("Wants", "$800.00", "22.9%", "30%", "$250.00 left"),
+        ("  Eating out", "$800.00", "22.9%"),
+        ("Savings", "$700.00", "20.0%", "20%", "on target"),
+        ("  Remaining budget", "$700.00", "20.0%"),
+    ]
+
+
+def test_piggy_bank_purchases_are_left_out_of_the_budget(tracker, summary):
+    tracker.piggy_bank.set_balance(3000)
+    tracker.set_salary(1000, "2024", "1")
+    tracker.add_expense(100, "Food", "a", "2024-01-02")
+    tracker.add_expense(2500, "Eating out", "Flights", "2024-01-03", from_piggy_bank=True)
+    out, rows = summary("2024", "1")
+    assert "Total Expenses: $100.00" in out
+    assert "Remaining Budget: $900.00" in out
+    assert rows[2:] == [
+        ("Wants", "$0.00", "0.0%", "30%", "$300.00 left"),
+        ("Savings", "$900.00", "90.0%", "20%", "$700.00 above"),
+        ("  Remaining budget", "$900.00", "90.0%"),
+    ]
+
+
+def test_deposits_using_up_the_salary_show_only_expense_shares(tracker, summary):
+    tracker.set_salary(500, "2024", "1")
+    tracker.add_expense(500, "Piggy bank", "Japan", "2024-01-02")
+    tracker.add_expense(30, "Food", "a", "2024-01-03")
+    tracker.add_expense(10, "Eating out", "b", "2024-01-04")
+    out, rows = summary("2024", "1")
+    assert "Remaining Budget: -$40.00" in out
+    assert "Goal" not in out
+    assert rows[:2] == [("Needs", "$30.00", "75.0%"), ("  Food", "$30.00", "75.0%")]
+
+
+def piggy_bank_section(out):
+    _, found, section = out.partition("\nPiggy bank:\n")
+    return section.splitlines() if found else None
+
+
+def test_piggy_bank_section_shows_the_month_and_current_balance(make_tracker, summary):
+    make_tracker().piggy_bank.set_balance(3000)
+    make_tracker().add_expense(500, "Piggy bank", "Japan", "2024-01-02")
+    make_tracker().add_expense(2500, "Food", "Flights", "2024-01-03", from_piggy_bank=True)
+    make_tracker().add_expense(200, "Piggy bank", "Japan", "2024-02-02")
+    out, _ = summary("2024", "1")
+    assert piggy_bank_section(out) == [
+        "Deposited: $500.00",
+        "Spent: $2,500.00",
+        "Balance: $1,200.00",
+    ]
+
+
+def test_piggy_bank_section_adds_up_a_whole_year(make_tracker, summary):
+    make_tracker().add_expense(500, "Piggy bank", "Japan", "2023-01-02")
+    make_tracker().add_expense(300, "Piggy bank", "Japan", "2023-02-02")
+    make_tracker().add_expense(100, "Food", "Train", "2023-03-02", from_piggy_bank=True)
+    out, _ = summary("2023")
+    assert piggy_bank_section(out) == [
+        "Deposited: $800.00",
+        "Spent: $100.00",
+        "Balance: $700.00",
+    ]
+
+
+def test_piggy_bank_section_is_hidden_without_activity_or_balance(tracker, summary):
+    tracker.add_expense(30, "Food", "a", "2024-01-02")
+    assert piggy_bank_section(summary("2024", "1")[0]) is None
+    tracker.piggy_bank.set_balance(50)
+    assert piggy_bank_section(summary("2024", "1")[0]) == [
+        "Deposited: $0.00",
+        "Spent: $0.00",
+        "Balance: $50.00",
+    ]

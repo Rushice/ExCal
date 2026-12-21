@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Dict, List, Tuple
 
-from category import CONFIGURABLE_BRACKETS, BudgetBracket
+from category import CONFIGURABLE_BRACKETS, PIGGY_BANK_CATEGORY, BudgetBracket
 from category_manager import CategoryManager
 from expense import Expense
 from periods import format_months
@@ -47,18 +47,43 @@ def print_summary(
     salary: float,
     goals: Dict[BudgetBracket, float],
     category_manager: CategoryManager,
+    piggy_bank_balance: float,
 ) -> None:
-    total = sum(e.amount for e in expenses)
+    """
+    Print the totals, the breakdown by budget bracket and the piggy bank.
+
+    Deposits come out of salary first, so goals apply to what's left, and piggy bank
+    purchases were paid for by earlier deposits, so they are left out.
+    """
+    deposited = sum(e.amount for e in expenses if e.category == PIGGY_BANK_CATEGORY)
+    budgeted = [
+        e for e in expenses if e.category != PIGGY_BANK_CATEGORY and not e.from_piggy_bank
+    ]
+    total = sum(e.amount for e in budgeted)
+    base = salary - deposited
     print(f"\nSummary for {label}:")
     print(f"Total Expenses: {format_money(total)}")
     print(f"Salary: {format_money(salary)}")
-    print(f"Remaining Budget: {format_money(salary - total)}")
+    print(f"Remaining Budget: {format_money(base - total)}")
 
-    brackets = _totals_by_bracket(expenses, category_manager)
-    if salary:
-        _print_goal_breakdown(brackets, salary, salary - total, goals)
+    brackets = _totals_by_bracket(budgeted, category_manager)
+    if base > 0:
+        _print_goal_breakdown(brackets, base, base - total, goals)
     else:
         _print_expense_breakdown(brackets, total)
+
+    spent = sum(e.amount for e in expenses if e.from_piggy_bank)
+    _print_piggy_bank(deposited, spent, piggy_bank_balance)
+
+
+def _print_piggy_bank(deposited: float, spent: float, balance: float) -> None:
+    """Print the period's deposits and purchases, unless the piggy bank is unused."""
+    if not (deposited or spent or balance):
+        return
+    print("\nPiggy bank:")
+    print(f"Deposited: {format_money(deposited)}")
+    print(f"Spent: {format_money(spent)}")
+    print(f"Balance: {format_money(balance)}")
 
 
 def _totals_by_bracket(

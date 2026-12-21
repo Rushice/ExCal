@@ -260,7 +260,14 @@ class ExpenseTracker:
         no_salary = [m for m in months if self.get_expenses(m) and not self.get_salary(m)]
         if salary and no_salary:
             warn_missing_salaries(no_salary)
-        print_summary(label, expenses, salary, self.goals, self.category_manager)
+        print_summary(
+            label,
+            expenses,
+            salary,
+            self.goals,
+            self.category_manager,
+            self.piggy_bank.balance,
+        )
 
     # ── choosing what to report on ────────────────────────────────────────────
 
