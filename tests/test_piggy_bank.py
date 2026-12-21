@@ -250,3 +250,30 @@ def test_a_purchase_can_spend_its_months_automatic_deposit(
 ):
     make_tracker().add_expense(300, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
     assert balance(make_tracker, capsys) == "Piggy bank balance: $0.00"
+
+
+def test_a_refused_purchase_says_how_much_is_due_from_automatic_deposits(
+    make_tracker, automatic_deposit, data_dir
+):
+    with pytest.raises(ExCalError) as refused:
+        make_tracker().add_expense(301, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
+    assert str(refused.value) == (
+        "Can't pay $301.00 from the piggy bank: the piggy bank has $0.00, "
+        "plus $300.00 due from this month's automatic deposits"
+    )
+    assert not (data_dir / "2024-01").exists()
+
+
+def test_a_hand_edited_deposit_counts_whatever_its_case(make_tracker, data_dir, capsys):
+    (data_dir / "2024-01").write_text(
+        '{"salary": 4000, "expenses": [{"amount": 500, "category": "piggy bank", '
+        '"description": "Japan", "date": "2024-01-02"}]}'
+    )
+    make_tracker().piggy_bank.set_balance(500)
+    make_tracker().view_summary("2024", "1")
+    out = capsys.readouterr().out
+    assert "Total Expenses: $0.00" in out
+    assert "Deposited: $500.00" in out
+
+    make_tracker().delete_expense(0, "2024", "1")
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $0.00"

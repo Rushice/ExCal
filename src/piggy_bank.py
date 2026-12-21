@@ -3,7 +3,8 @@ from typing import Optional
 
 from amount import validate_amount
 from config import Config
-from expense import check_number
+from errors import ExCalError
+from expense import Expense, check_number
 from reports import format_money
 from storage import corrupt_file_error, read_json, write_json
 
@@ -46,6 +47,50 @@ class PiggyBank:
     def adjust(self, amount: float) -> None:
         """Add the amount to the balance, or take it away if it is negative. It may go below 0."""
         self._save(self.balance + amount)
+
+    def record(self, expense: Expense) -> None:
+        """Apply a newly added expense: a deposit adds to the balance, a purchase takes from it."""
+        effect = self._effect(expense)
+        if effect:
+            self.adjust(effect)
+
+    def unrecord(self, expense: Expense) -> None:
+        """
+        Undo a deleted expense. Never refused, so that a mistaken deposit can always
+        be removed, even if that takes the balance below 0.
+        """
+        effect = self._effect(expense)
+        if effect:
+            self.adjust(-effect)
+
+    @staticmethod
+    def _effect(expense: Expense) -> float:
+        """How much the expense changes the balance. Ordinary expenses leave it alone."""
+        if expense.is_deposit:
+            return expense.amount
+        if expense.from_piggy_bank:
+            return -expense.amount
+        return 0
+
+    def check_purchase(self, expense: Expense, due: float = 0) -> None:
+        """
+        Refuse a purchase that is a deposit or more than the piggy bank holds.
+
+        Due is what the purchase's month will deposit automatically when it is first
+        saved, which happens before the purchase comes out (ADR 0001).
+        """
+        if expense.is_deposit:
+            raise ExCalError(f"A deposit into {expense.category} can't be paid from the piggy bank")
+        if expense.amount <= round(self.balance + due, 2):
+            return
+        if due:
+            available = (
+                f"the piggy bank has {format_money(self.balance)}, plus {format_money(due)} "
+                "due from this month's automatic deposits"
+            )
+        else:
+            available = f"there is only {format_money(self.balance)} in the piggy bank"
+        raise ExCalError(f"Can't pay {format_money(expense.amount)} from the piggy bank: {available}")
 
     # ── commands ──────────────────────────────────────────────────────────────
 

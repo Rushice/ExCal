@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Dict, List, Tuple
 
-from category import CONFIGURABLE_BRACKETS, PIGGY_BANK_CATEGORY, BudgetBracket
+from category import CONFIGURABLE_BRACKETS, BudgetBracket
 from category_manager import CategoryManager
 from expense import Expense
 from periods import format_months
@@ -55,20 +55,19 @@ def print_summary(
     Deposits come out of salary first, so goals apply to what's left, and piggy bank
     purchases were paid for by earlier deposits, so they are left out.
     """
-    deposited = sum(e.amount for e in expenses if e.category == PIGGY_BANK_CATEGORY)
-    budgeted = [
-        e for e in expenses if e.category != PIGGY_BANK_CATEGORY and not e.from_piggy_bank
-    ]
+    deposited = sum(e.amount for e in expenses if e.is_deposit)
+    budgeted = [e for e in expenses if not e.is_deposit and not e.from_piggy_bank]
     total = sum(e.amount for e in budgeted)
-    base = salary - deposited
+    salary_after_deposits = salary - deposited
+    remaining = salary_after_deposits - total
     print(f"\nSummary for {label}:")
     print(f"Total Expenses: {format_money(total)}")
     print(f"Salary: {format_money(salary)}")
-    print(f"Remaining Budget: {format_money(base - total)}")
+    print(f"Remaining Budget: {format_money(remaining)}")
 
     brackets = _totals_by_bracket(budgeted, category_manager)
-    if base > 0:
-        _print_goal_breakdown(brackets, base, base - total, goals)
+    if salary_after_deposits > 0:
+        _print_goal_breakdown(brackets, salary_after_deposits, remaining, goals)
     else:
         _print_expense_breakdown(brackets, total)
 
@@ -111,12 +110,13 @@ def _print_expense_breakdown(brackets: Dict[str, Dict[str, float]], total: float
 
 def _print_goal_breakdown(
     brackets: Dict[str, Dict[str, float]],
-    salary: float,
+    salary_after_deposits: float,
     remaining: float,
     goals: Dict[BudgetBracket, float],
 ) -> None:
     """
-    Print each bracket and category as a share of salary, and compare brackets with goals.
+    Print each bracket and category as a share of salary after deposits, and compare
+    brackets with goals.
 
     The remaining budget counts as savings.
     """
@@ -128,13 +128,14 @@ def _print_goal_breakdown(
             rows.append(("Remaining budget", remaining))
 
         bracket_total = sum(amount for _, amount in rows)
-        line = _breakdown_line(bracket.capitalize(), bracket_total, salary)
+        line = _breakdown_line(bracket.capitalize(), bracket_total, salary_after_deposits)
         if bracket in goals:
             goal = goals[bracket]
-            comparison = _compare_with_goal(bracket, bracket_total, salary * goal / 100)
+            goal_amount = salary_after_deposits * goal / 100
+            comparison = _compare_with_goal(bracket, bracket_total, goal_amount)
             line += f" {f'{goal:g}%':>7}  {comparison}"
         print(line)
-        _print_categories(rows, salary)
+        _print_categories(rows, salary_after_deposits)
 
 
 def _largest_first(totals: Dict[str, float]) -> List[Tuple[str, float]]:

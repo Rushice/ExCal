@@ -21,7 +21,10 @@ class Category:
     def __str__(self) -> str:
         return f"{self.name} ({self.budget_bracket})"
 
+    def has_name(self, name: str) -> bool:
+        """Whether the name is this category's, ignoring case as category matching does."""
+        return name.casefold() == self.name.casefold()
+
 
 # The built-in category that deposits are added in
-PIGGY_BANK_CATEGORY = "Piggy bank"
-PIGGY_BANK = Category(PIGGY_BANK_CATEGORY, BudgetBracket.PIGGY_BANK)
+PIGGY_BANK = Category("Piggy bank", BudgetBracket.PIGGY_BANK)

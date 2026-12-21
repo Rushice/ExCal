@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 from amount import validate_amount
-from category import PIGGY_BANK_CATEGORY
 from category_manager import CategoryManager, match_name
 from config import Config
 from datetime_parser import parse_datetime
@@ -79,9 +78,7 @@ class ExpenseTracker:
             self._salaries[key] = 0
             # Counted now, so the deposits the month started with reach the balance
             # even if the first change deletes one
-            self._unsaved_deposits[key] = sum(
-                e.amount for e in expenses if e.category == PIGGY_BANK_CATEGORY
-            )
+            self._unsaved_deposits[key] = sum(e.amount for e in expenses if e.is_deposit)
             return
 
         data = read_json(path)
@@ -142,31 +139,13 @@ class ExpenseTracker:
         )
         expenses = self.get_expenses(day)
         if from_piggy_bank:
-            self._check_purchase(expense, day)
+            self.piggy_bank.check_purchase(expense, self._unsaved_deposits.get(month_key(day), 0))
         expenses.append(expense)
         # The month is saved first, so a failure can only leave the balance behind
         self._save_month(day)
-        if expense.category == PIGGY_BANK_CATEGORY:
-            self.piggy_bank.adjust(expense.amount)
-        paid = ""
-        if expense.from_piggy_bank:
-            self.piggy_bank.adjust(-expense.amount)
-            paid = ", paid from the piggy bank"
-        print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid}")
-
-    def _check_purchase(self, expense: Expense, month: datetime) -> None:
-        """Refuse a piggy bank purchase that is a deposit or more than the balance."""
-        if expense.category == PIGGY_BANK_CATEGORY:
-            raise ExCalError(
-                f"A deposit into {PIGGY_BANK_CATEGORY} can't be paid from the piggy bank"
-            )
-        # Saving the month adds its automatic deposits before the purchase comes out
-        balance = self.piggy_bank.balance + self._unsaved_deposits.get(month_key(month), 0)
-        if expense.amount > round(balance, 2):
-            raise ExCalError(
-                f"Can't pay {format_money(expense.amount)} from the piggy bank: "
-                f"there is only {format_money(balance)} in the piggy bank"
-            )
+        self.piggy_bank.record(expense)
+        paid_from = ", paid from the piggy bank" if from_piggy_bank else ""
+        print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid_from}")
 
     def delete_expense(
         self, expense_id: int, year: Optional[str] = None, month: Optional[str] = None
@@ -181,11 +160,7 @@ class ExpenseTracker:
 
         expense = expenses.pop(expense_id)
         self._save_month(target)
-        if expense.category == PIGGY_BANK_CATEGORY:
-            # Never refused, so that a mistaken deposit can always be removed
-            self.piggy_bank.adjust(-expense.amount)
-        elif expense.from_piggy_bank:
-            self.piggy_bank.adjust(expense.amount)
+        self.piggy_bank.unrecord(expense)
         print("✓ Expense deleted successfully!")
 
     def view_all_expenses(
