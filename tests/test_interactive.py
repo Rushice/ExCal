@@ -155,3 +155,17 @@ def test_piggy_bank_commands(repl):
 def test_piggy_bank_from_the_command_line(repl):
     repl(argv=["piggybank", "set", "12.5"])
     assert "Piggy bank balance: $12.50" in repl(argv=["piggybank"]).out
+
+
+def test_paying_from_the_piggy_bank(repl):
+    out, err = repl(
+        "piggybank set 100",
+        'add 30 Fun "Concert" -d 2024-01-02 --from-piggybank',
+        'subscriptions add 5 Fun "Game" 2024-01-01 --from-piggybank',
+        "piggybank",
+        "exit",
+    )
+    assert "paid from the piggy bank" in out
+    assert "Piggy bank balance: $70.00" in out
+    assert "unrecognized arguments: --from-piggybank" in err
+    assert "Added subscription" not in out

@@ -111,7 +111,12 @@ class ExpenseTracker:
     # ── commands ──────────────────────────────────────────────────────────────
 
     def add_expense(
-        self, amount: float, category: str, description: str, date: Optional[str] = None
+        self,
+        amount: float,
+        category: str,
+        description: str,
+        date: Optional[str] = None,
+        from_piggy_bank: bool = False,
     ) -> None:
         day = datetime.now() if date is None else parse_datetime(date)
         expense = Expense(
@@ -119,13 +124,33 @@ class ExpenseTracker:
             category=self.category_manager.match_category_name(category),
             description=description,
             date=day.strftime("%Y-%m-%d"),
+            from_piggy_bank=from_piggy_bank,
         )
+        if from_piggy_bank:
+            self._check_purchase(expense)
         self.get_expenses(day).append(expense)
         # The month is saved first, so a failure can only leave the balance behind
         self._save_month(day)
         if expense.category == PIGGY_BANK_CATEGORY:
             self.piggy_bank.adjust(expense.amount)
-        print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}")
+        paid = ""
+        if expense.from_piggy_bank:
+            self.piggy_bank.adjust(-expense.amount)
+            paid = ", paid from the piggy bank"
+        print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid}")
+
+    def _check_purchase(self, expense: Expense) -> None:
+        """Refuse a piggy bank purchase that is a deposit or more than the balance."""
+        if expense.category == PIGGY_BANK_CATEGORY:
+            raise ExCalError(
+                f"A deposit into {PIGGY_BANK_CATEGORY} can't be paid from the piggy bank"
+            )
+        balance = self.piggy_bank.balance
+        if expense.amount > round(balance, 2):
+            raise ExCalError(
+                f"Can't pay {format_money(expense.amount)} from the piggy bank: "
+                f"there is only {format_money(balance)} in the piggy bank"
+            )
 
     def delete_expense(
         self, expense_id: int, year: Optional[str] = None, month: Optional[str] = None
@@ -143,6 +168,8 @@ class ExpenseTracker:
         if expense.category == PIGGY_BANK_CATEGORY:
             # Never refused, so that a mistaken deposit can always be removed
             self.piggy_bank.adjust(-expense.amount)
+        elif expense.from_piggy_bank:
+            self.piggy_bank.adjust(expense.amount)
         print("✓ Expense deleted successfully!")
 
     def view_all_expenses(

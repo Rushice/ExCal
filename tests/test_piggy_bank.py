@@ -84,3 +84,78 @@ def test_deposits_are_listed_with_expenses(tracker, capsys):
     out = capsys.readouterr().out
     assert "lunch" not in out
     assert "Total Expenses: $500.00" in out
+
+
+# ── piggy bank purchases ──────────────────────────────────────────────────────
+
+
+def test_a_purchase_takes_its_amount_out_of_the_balance(make_tracker, capsys):
+    make_tracker().piggy_bank.set_balance(3000)
+    make_tracker().add_expense(2500, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
+    assert "✓ Added $2,500.00 to Food on 2024-01-02, paid from the piggy bank" in capsys.readouterr().out
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $500.00"
+
+
+def test_a_purchase_over_the_balance_is_refused_and_saves_nothing(make_tracker, data_dir, capsys):
+    make_tracker().piggy_bank.set_balance(100)
+    with pytest.raises(ExCalError, match=r"only \$100.00 in the piggy bank"):
+        make_tracker().add_expense(100.01, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
+    assert not (data_dir / "2024-01").exists()
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $100.00"
+
+    make_tracker().add_expense(100, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $0.00"
+
+
+def test_a_deposit_cannot_be_paid_from_the_piggy_bank(make_tracker, data_dir, capsys):
+    make_tracker().piggy_bank.set_balance(100)
+    with pytest.raises(ExCalError, match="can't be paid from the piggy bank"):
+        make_tracker().add_expense(5, "piggy", "Japan", "2024-01-02", from_piggy_bank=True)
+    assert not (data_dir / "2024-01").exists()
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $100.00"
+
+
+def test_deleting_a_purchase_gives_the_money_back(make_tracker, capsys):
+    make_tracker().piggy_bank.set_balance(3000)
+    make_tracker().add_expense(40, "Food", "lunch", "2024-01-02")
+    make_tracker().add_expense(2500, "Food", "Flights", "2024-01-03", from_piggy_bank=True)
+
+    make_tracker().delete_expense(1, "2024", "1")
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $3,000.00"
+
+
+def test_view_marks_purchases_under_their_real_category(tracker, capsys):
+    tracker.piggy_bank.set_balance(3000)
+    tracker.add_expense(40, "Food", "lunch", "2024-01-02")
+    tracker.add_expense(2500, "Food", "Flights", "2024-01-03", from_piggy_bank=True)
+    tracker.add_expense(500, "Bills", "rent", "2024-01-04")
+    capsys.readouterr()
+
+    tracker.view_all_expenses("2024", "1", categories=["Food"])
+    lines = capsys.readouterr().out.splitlines()
+    [lunch] = [line for line in lines if "lunch" in line]
+    [flights] = [line for line in lines if "Flights" in line]
+    assert "piggy bank" not in lunch
+    assert flights.endswith("Flights (paid from piggy bank)")
+    assert "Total Expenses: $2,540.00" in lines
+
+
+def test_files_saved_before_purchases_existed_still_load(make_tracker, data_dir, capsys):
+    (data_dir / "2024-01").write_text(
+        '{"salary": 4000, "expenses": [{"amount": 40, "category": "Food", '
+        '"description": "lunch", "date": "2024-01-02"}]}'
+    )
+    (data_dir / "subscriptions.json").write_text(
+        '[{"amount": 98, "category": "Bills", "description": "Gym", "date": "2024-01-05"}]'
+    )
+    make_tracker().piggy_bank.set_balance(100)
+    capsys.readouterr()
+
+    make_tracker().view_all_expenses("2024", "2")
+    out = capsys.readouterr().out
+    assert "Gym" in out and "piggy bank" not in out
+    make_tracker().view_all_expenses("2024", "1")
+    out = capsys.readouterr().out
+    assert "lunch" in out and "piggy bank" not in out
+    make_tracker().delete_expense(0, "2024", "1")
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $100.00"

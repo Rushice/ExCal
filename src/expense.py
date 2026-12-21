@@ -15,9 +15,15 @@ class Expense:
     category: str
     description: str
     date: str
+    # Paid from the piggy bank rather than the month's budget. Older files leave it out.
+    from_piggy_bank: bool = False
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        if not self.from_piggy_bank:
+            # Keep ordinary expenses saved as they were before piggy bank purchases
+            del data["from_piggy_bank"]
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> Expense:
@@ -28,7 +34,10 @@ class Expense:
             value = getattr(expense, name)
             if not isinstance(value, str):
                 raise TypeError(f"{name} must be text, not {value!r}")
+        if not isinstance(expense.from_piggy_bank, bool):
+            raise TypeError(f"from_piggy_bank must be true or false, not {expense.from_piggy_bank!r}")
         return expense
 
     def print_expense_line(self, index: int) -> None:
-        print(f"{index:<5} {self.date:<12} {self.category:<20} ${self.amount:<10,.2f} {self.description}")
+        marker = " (paid from piggy bank)" if self.from_piggy_bank else ""
+        print(f"{index:<5} {self.date:<12} {self.category:<20} ${self.amount:<10,.2f} {self.description}{marker}")

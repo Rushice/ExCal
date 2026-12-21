@@ -28,6 +28,7 @@ Examples:
   %(prog)s salary -a 4000                        # Set this month's salary
   %(prog)s subscriptions add 98 Others "Gym" 2026-07-05
   %(prog)s add 500 "Piggy bank" "Japan"          # Deposit into the piggy bank
+  %(prog)s add 2500 Travel "Flights" --from-piggybank  # Pay from the piggy bank
   %(prog)s piggybank set 2000                    # Overwrite the piggy bank balance
         """,
     )
@@ -48,6 +49,10 @@ Examples:
     add_parser.add_argument("category", type=str)
     add_parser.add_argument("description", type=str)
     add_parser.add_argument("-d", "--date", type=str, help="YYYY-MM-DD, default: today")
+    add_parser.add_argument(
+        "--from-piggybank", action="store_true",
+        help="Pay from the piggy bank balance instead of the month's budget",
+    )
 
     # Delete
     delete_parser = subparsers.add_parser("delete", help="Delete an expense")
@@ -133,7 +138,8 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
     match args.command:
         case "add":
             tracker.add_expense(
-                args.amount, args.category, args.description, args.date
+                args.amount, args.category, args.description, args.date,
+                args.from_piggybank,
             )
         case "delete":
             tracker.delete_expense(args.id, args.year, args.month)
