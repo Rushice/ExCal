@@ -227,3 +227,35 @@ def test_piggy_bank_section_is_hidden_without_activity_or_balance(tracker, summa
         "Spent: $0.00",
         "Balance: $50.00",
     ]
+
+
+def test_unsaved_months_leave_automatic_deposits_out(make_tracker, tracker, summary, fixed_now):
+    tracker.subscriptions_manager.add_subscription(300, "Piggy bank", "Japan", "2024-01-01")
+    tracker.set_salary(4000, "2024", "1")  # Saves January, so its deposit counts
+    out, _ = summary("2024")
+    # February and March are not saved, so only January's deposit counts
+    assert "No saved data for 2024-02 to 2024-03. Only subscription" in out
+    assert "Automatic deposits for 2024-02 to 2024-03 are left out" in out
+    assert piggy_bank_section(out) == [
+        "Deposited: $300.00",
+        "Spent: $0.00",
+        "Balance: $300.00",
+    ]
+    assert make_tracker().piggy_bank.balance == 300
+
+
+def test_unsaved_month_summary_warns_and_leaves_deposits_out_of_goals(tracker, summary, fixed_now):
+    tracker.subscriptions_manager.add_subscription(300, "Piggy bank", "Japan", "2024-01-01")
+    tracker.subscriptions_manager.add_subscription(100, "Food", "Box", "2024-01-01")
+    out, _ = summary("2024", "2")
+    assert "No saved data for 2024-02. Only subscription" in out
+    assert "Automatic deposits for 2024-02 are left out" in out
+    assert "Total Expenses: $100.00" in out
+    assert piggy_bank_section(out) is None
+    assert tracker.piggy_bank.balance == 0
+
+
+def test_saved_month_summary_has_no_missing_data_warning(tracker, summary, fixed_now):
+    tracker.add_expense(30, "Food", "a", "2024-02-02")
+    out, _ = summary("2024", "2")
+    assert "Warning" not in out

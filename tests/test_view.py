@@ -148,10 +148,12 @@ def test_year_reports_warn_about_missing_months(view, tracker, capsys, year, exp
         assert expected is None or expected in out
 
 
-def test_single_month_reports_do_not_warn(view, tracker, capsys):
-    tracker.view_all_expenses("2024", "2")
-    tracker.view_summary("2024", "2")
-    assert "Warning" not in capsys.readouterr().out
+def test_single_month_reports_warn_when_the_month_is_not_saved(view, tracker, capsys):
+    for report in (tracker.view_all_expenses, tracker.view_summary):
+        report("2024", "2")
+        assert "No saved data for 2024-02. Only subscription" in capsys.readouterr().out
+        report("2024", "3")
+        assert "Warning" not in capsys.readouterr().out
 
 
 def test_other_files_in_the_data_folder_are_ignored(view, data_dir):

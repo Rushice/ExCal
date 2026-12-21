@@ -17,6 +17,7 @@ from reports import (
     print_summary,
     warn_missing_months,
     warn_missing_salaries,
+    warn_unsaved_deposits,
 )
 from storage import corrupt_file_error, read_json, write_json
 from subscriptions_manager import SubscriptionsManager
@@ -225,7 +226,7 @@ class ExpenseTracker:
 
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> None:
         label, months = self._months_in_period(year, month)
-        expenses = [e for m in months for e in self.get_expenses(m)]
+        expenses = self._expenses_for_summary(months)
         salary = sum(self.get_salary(m) for m in months)
         if not expenses and not salary:
             print(f"\nNo expenses recorded for {label}.")
@@ -244,6 +245,27 @@ class ExpenseTracker:
             self.piggy_bank.balance,
         )
 
+    def _expenses_for_summary(self, months: List[datetime]) -> List[Expense]:
+        """
+        The months' expenses, leaving out automatic deposits of months that are not saved.
+
+        Those deposits have not reached the balance yet (ADR 0001), so they would make
+        the period's deposits, and the salary goals apply to, disagree with it.
+        """
+        saved = set(self._saved_months())
+        unsaved = [m for m in months if m not in saved and self._has_deposits(m)]
+        if unsaved:
+            warn_unsaved_deposits(unsaved)
+        return [
+            e
+            for m in months
+            for e in self.get_expenses(m)
+            if m in saved or not e.is_deposit
+        ]
+
+    def _has_deposits(self, month: datetime) -> bool:
+        return any(e.is_deposit for e in self.get_expenses(month))
+
     # ── choosing what to report on ────────────────────────────────────────────
 
     def _months_in_period(
@@ -252,6 +274,9 @@ class ExpenseTracker:
         """Return a label and the months to report on. A year without a month means all of it."""
         if year is None or month is not None:
             target = parse_month_start(year, month)
+            # A month still to come is expected to be missing
+            if target <= datetime.now():
+                self._warn_unsaved_months(target, target)
             return month_key(target), [target]
 
         number = parse_year(year)

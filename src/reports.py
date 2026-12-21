@@ -34,6 +34,13 @@ def warn_missing_months(missing: List[datetime]) -> None:
         print(f"Warning: No saved data for {format_months(future)}. Skipped because it is in the future.")
 
 
+def warn_unsaved_deposits(months: List[datetime]) -> None:
+    print(
+        f"Warning: Automatic deposits for {format_months(months)} are left out "
+        "until the month is saved."
+    )
+
+
 def warn_missing_salaries(months: List[datetime]) -> None:
     print(
         f"Warning: No salary set for {format_months(months)}. "
