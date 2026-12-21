@@ -14,13 +14,22 @@ def format_money(amount: float) -> str:
 
 
 def print_expenses(rows: List[Tuple[int, Expense]]) -> None:
-    """Print a table of expenses with their IDs."""
+    """
+    Print a table of expenses with their IDs, and their total.
+
+    If any are deposits or piggy bank purchases, also print the part of the total
+    that counts against the budget, as the summary does.
+    """
     print(f"\n{'ID':<5} {'Date':<12} {'Category':<20} {'Amount':<10} {'Description'}")
     print("-" * 80)
     for expense_id, expense in rows:
         expense.print_expense_line(expense_id)
     print("-" * 80)
-    print(f"Total Expenses: {format_money(sum(e.amount for _, e in rows))}")
+    expenses = [e for _, e in rows]
+    print(f"Total Expenses: {format_money(sum(e.amount for e in expenses))}")
+    budgeted = [e for e in expenses if e.is_budgeted]
+    if len(budgeted) < len(expenses):
+        print(f"Budgeted: {format_money(sum(e.amount for e in budgeted))}")
 
 
 def warn_missing_months(missing: List[datetime]) -> None:
@@ -56,7 +65,7 @@ def print_summary(
     purchases were paid for by earlier deposits, so they are left out.
     """
     deposited = sum(e.amount for e in expenses if e.is_deposit)
-    budgeted = [e for e in expenses if not e.is_deposit and not e.from_piggy_bank]
+    budgeted = [e for e in expenses if e.is_budgeted]
     total = sum(e.amount for e in budgeted)
     salary_after_deposits = salary - deposited
     remaining = salary_after_deposits - total

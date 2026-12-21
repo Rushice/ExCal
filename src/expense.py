@@ -25,6 +25,11 @@ class Expense:
         """Whether this puts money into the piggy bank. Hand-edited files may differ in case."""
         return PIGGY_BANK.has_name(self.category)
 
+    @property
+    def is_budgeted(self) -> bool:
+        """Whether this counts against the month's budget: deposits and purchases don't."""
+        return not self.is_deposit and not self.from_piggy_bank
+
     def to_dict(self) -> dict:
         data = asdict(self)
         if not self.from_piggy_bank:

@@ -147,6 +147,27 @@ def test_view_marks_purchases_under_their_real_category(tracker, capsys):
     assert "Total Expenses: $2,540.00" in lines
 
 
+def test_view_shows_what_counts_against_the_budget_under_the_total(tracker, capsys):
+    tracker.piggy_bank.set_balance(3000)
+    tracker.add_expense(40, "Food", "lunch", "2024-01-02")
+    tracker.add_expense(200, "Piggy bank", "Japan", "2024-01-03")
+    tracker.add_expense(2500, "Food", "Flights", "2024-01-04", from_piggy_bank=True)
+    capsys.readouterr()
+
+    tracker.view_all_expenses("2024", "1")
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-2:] == ["Total Expenses: $2,740.00", "Budgeted: $40.00"]
+
+
+def test_view_without_piggy_bank_rows_shows_only_the_total(tracker, capsys):
+    tracker.add_expense(40, "Food", "lunch", "2024-01-02")
+    capsys.readouterr()
+    tracker.view_all_expenses("2024", "1")
+    out = capsys.readouterr().out
+    assert out.rstrip().endswith("Total Expenses: $40.00")
+    assert "Budgeted" not in out
+
+
 def test_files_saved_before_purchases_existed_still_load(make_tracker, data_dir, capsys):
     (data_dir / "2024-01").write_text(
         '{"salary": 4000, "expenses": [{"amount": 40, "category": "Food", '
