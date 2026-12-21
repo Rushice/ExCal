@@ -243,3 +243,10 @@ def test_a_failed_first_save_adds_the_automatic_deposits_on_the_next_one(
 
     tracker.add_expense(40, "Food", "lunch", "2024-01-02")
     assert balance(make_tracker, capsys) == "Piggy bank balance: $300.00"
+
+
+def test_a_purchase_can_spend_its_months_automatic_deposit(
+    make_tracker, automatic_deposit, capsys
+):
+    make_tracker().add_expense(300, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $0.00"

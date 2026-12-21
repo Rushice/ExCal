@@ -140,9 +140,10 @@ class ExpenseTracker:
             date=day.strftime("%Y-%m-%d"),
             from_piggy_bank=from_piggy_bank,
         )
+        expenses = self.get_expenses(day)
         if from_piggy_bank:
-            self._check_purchase(expense)
-        self.get_expenses(day).append(expense)
+            self._check_purchase(expense, day)
+        expenses.append(expense)
         # The month is saved first, so a failure can only leave the balance behind
         self._save_month(day)
         if expense.category == PIGGY_BANK_CATEGORY:
@@ -153,13 +154,14 @@ class ExpenseTracker:
             paid = ", paid from the piggy bank"
         print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid}")
 
-    def _check_purchase(self, expense: Expense) -> None:
+    def _check_purchase(self, expense: Expense, month: datetime) -> None:
         """Refuse a piggy bank purchase that is a deposit or more than the balance."""
         if expense.category == PIGGY_BANK_CATEGORY:
             raise ExCalError(
                 f"A deposit into {PIGGY_BANK_CATEGORY} can't be paid from the piggy bank"
             )
-        balance = self.piggy_bank.balance
+        # Saving the month adds its automatic deposits before the purchase comes out
+        balance = self.piggy_bank.balance + self._unsaved_deposits.get(month_key(month), 0)
         if expense.amount > round(balance, 2):
             raise ExCalError(
                 f"Can't pay {format_money(expense.amount)} from the piggy bank: "
