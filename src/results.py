@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import List, Optional
 
 from expense import Expense
+from periods import Period
 
 
 @dataclass
@@ -153,3 +154,14 @@ class Summary:
     @property
     def is_empty(self) -> bool:
         return not self.brackets
+
+
+@dataclass
+class SummaryView:
+    """A summary, and where to go from it."""
+
+    period: Period
+    # The months or years beside it as YYYY-MM or YYYY, or None if ExCal can't use them
+    previous: Optional[str]
+    next: Optional[str]
+    summary: Summary

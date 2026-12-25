@@ -146,9 +146,10 @@ def links(client, address):
         ("9999-12", {"9999-11"}),
     ],
 )
-def test_moving_to_the_periods_beside_one(client, period, beside):
-    page = client.get(f"/summary/{period}").text
-    assert set(re.findall(r'href="/summary/([^"]*)"[^>]* rel="(?:prev|next)"', page)) == beside
+def test_moving_to_the_periods_beside_one(read_tags, period, beside):
+    links = read_tags(f"/summary/{period}", "a")
+    addresses = {link["href"] for link in links if link.get("rel") in ("prev", "next")}
+    assert addresses == {f"/summary/{other}" for other in beside}
 
 
 @pytest.mark.parametrize(

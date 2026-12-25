@@ -205,6 +205,24 @@ def visible_text(html):
 
 
 @pytest.fixture
+def read_tags(client):
+    """Request a page, and return the attributes of each of its tags of one kind."""
+
+    def read(address, wanted):
+        tags = []
+
+        class Reader(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                if tag == wanted:
+                    tags.append(dict(attrs))
+
+        Reader().feed(client.get(address).text)
+        return tags
+
+    return read
+
+
+@pytest.fixture
 def fixed_now(monkeypatch):
     """Make today 2024-03-15."""
 

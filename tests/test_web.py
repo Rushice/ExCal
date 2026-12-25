@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 import config
 import store
@@ -117,7 +118,10 @@ def test_viewing_needs_no_origin(client):
 
 @pytest.mark.parametrize("address", ["/", "/subscriptions", "/piggybank", "/month/2024-13", "/nowhere"])
 def test_pages_are_never_stored_or_framed(client, address):
-    headers = client.get(address).headers
+    check_page_headers(client.get(address).headers)
+
+
+def check_page_headers(headers):
     assert headers["cache-control"] == "no-store"
     assert headers["x-frame-options"] == "DENY"
     policy = headers["content-security-policy"]
@@ -179,6 +183,45 @@ def test_a_busy_database_gets_a_readable_page(tracker, read_page, database, monk
         other.execute("BEGIN EXCLUSIVE")
         assert f"The database {database} is busy" in read_page("/", status=503)
     read_page("/")
+
+
+@pytest.fixture
+def broken_expense(tracker, database):
+    """Someone has put a date that can't be read into the database by hand."""
+    tracker.add_expense(5, "Food", "lunch")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("UPDATE expenses SET date = 'soonish'")
+        connection.commit()
+
+
+def test_an_unexpected_error_gets_a_readable_page(broken_expense, client):
+    # As a browser sees it. By default, the test client raises the error instead
+    browser = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    response = browser.get("/")
+    assert response.status_code == 500
+    assert "Something went wrong" in response.text and "log" in response.text
+    for detail in ("soonish", "ValueError", "Traceback"):
+        assert detail not in response.text
+    check_page_headers(response.headers)
+
+
+def test_an_unexpected_error_during_a_change_is_shown_beside_the_form(
+    fixed_now, broken_expense, client
+):
+    headers = {"Origin": "http://localhost", "HX-Request": "true"}
+    browser = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    form = {"token": "t" * 20, "amount": "5", "category": "Food", "date": "2024-03-04"}
+    response = browser.post("/expenses?month=2024-03", data=form, headers=headers)
+    assert response.status_code == 500
+    assert "unexpected problem" in response.text and "<html" not in response.text
+    assert response.headers["hx-retarget"] == "find .messages"
+    assert response.headers["x-excal"] == "1"  # Without it, app.js would say that ExCal didn't answer
+    check_page_headers(response.headers)
+
+
+def test_an_unexpected_error_still_reaches_the_server_to_be_logged(broken_expense, client):
+    with pytest.raises(ValueError, match="soonish"):
+        client.get("/")
 
 
 # ── starting the server ───────────────────────────────────────────────────────
