@@ -20,7 +20,11 @@
 
 {% block content %}
 <h1>Summary for {{ month | month_name }}</h1>
-{% with name = month | month_name %}{% include "_summary.html" %}{% endwith %}
+{% include "summary_month_figures.html" %}
+<details class="filter">
+  <summary>Set salary</summary>
+  {% with form = salary_form(month, "page=summary") %}{% include "amount_form.html" %}{% endwith %}
+</details>
 <p class="links">
   <a class="button" href="/month/{{ month }}">Expenses in {{ month | month_name }}</a>
   <a class="button" href="/summary/{{ year }}">Summary for {{ year }}</a>

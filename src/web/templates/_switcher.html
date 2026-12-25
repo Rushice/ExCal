@@ -1,0 +1,19 @@
+{# For moving to the month or year beside the one shown, or to any other #}
+<div class="switcher">
+  {% if previous %}
+  <a class="button" href="{{ address }}/{{ previous }}" aria-label="Previous {{ unit }}" rel="prev">‹</a>
+  {% endif %}
+  <form action="{{ address }}">
+    {% if unit == "month" %}
+    <input type="month" name="{{ field }}" value="{{ shown }}" aria-label="Month" required
+           min="1000-01" max="9999-12" pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM">
+    {% else %}
+    <input name="{{ field }}" value="{{ shown }}" aria-label="Year" required
+           inputmode="numeric" pattern="[1-9][0-9]{3}" placeholder="YYYY">
+    {% endif %}
+    <button>Go</button>
+  </form>
+  {% if next %}
+  <a class="button" href="{{ address }}/{{ next }}" aria-label="Next {{ unit }}" rel="next">›</a>
+  {% endif %}
+</div>

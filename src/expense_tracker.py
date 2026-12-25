@@ -269,7 +269,11 @@ class ExpenseTracker:
         return MonthSalary(month_key(target), self.get_salary(target))
 
     def deposit(
-        self, amount: float, year: Optional[str] = None, month: Optional[str] = None
+        self,
+        amount: float,
+        year: Optional[str] = None,
+        month: Optional[str] = None,
+        form_token: Optional[str] = None,
     ) -> Deposit:
         """
         Add to the month's deposits and the balance. A negative amount takes a
@@ -281,7 +285,7 @@ class ExpenseTracker:
         target = parse_month_start(year, month)
         key = month_key(target)
 
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             old_total = self.store.get_deposits(key)
             new_total = round(old_total + amount, 2)
             if new_total < 0:
@@ -309,11 +313,24 @@ class ExpenseTracker:
             self.piggy_bank.adjust(amount - old_total)
         return AmountChange(old_total, amount, key)
 
-    def view_piggy_bank(self) -> PiggyBankView:
-        """Return the balance and the current month's deposits, as they are at one moment."""
-        month = parse_month_key(None)
+    def view_piggy_bank(self, month: Optional[str] = None) -> PiggyBankView:
+        """
+        Return the balance and a month's deposits, as they are at one moment.
+
+        The month is given as YYYY-MM, and is the current one by default.
+        """
+        target = parse_month_key(month)
         with self.store.read_transaction():
-            return PiggyBankView(month_key(month), self.piggy_bank.balance, self.get_deposits(month))
+            balance = self.piggy_bank.balance
+            deposited = self.get_deposits(target)
+        previous, following = shift_month(target, -1), shift_month(target, 1)
+        return PiggyBankView(
+            month=month_key(target),
+            previous=previous and month_key(previous),
+            next=following and month_key(following),
+            balance=balance,
+            deposited=deposited,
+        )
 
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> Summary:
         with self.store.read_transaction():

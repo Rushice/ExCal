@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
 
 from periods import month_key, parse_month_key, parse_year_key, shift_month
+from web.pages.salary import salary_form
 from web.rendering import render
 from web.tracker import request_tracker
 
@@ -40,6 +41,7 @@ def _show_month(request: Request, month: datetime) -> Response:
     return render(
         request,
         "summary_month.html",
+        salary_form=salary_form,
         summary=summary,
         month=month_key(month),
         year=month.year,

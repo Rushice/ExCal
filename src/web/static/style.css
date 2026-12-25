@@ -90,6 +90,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .fields label { color: var(--muted); font-size: 0.875rem; }
 .fields .wide { grid-column: 1 / -1; }
 .fields input { display: block; width: 100%; margin-top: 0.2rem; font-size: 1rem; }
+.messages { margin-top: 0.75rem; }
 .messages p { margin: 0 0 0.75rem; }
 
 /* ── the bars for moving around ── */

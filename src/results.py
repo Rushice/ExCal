@@ -77,9 +77,12 @@ class MonthView:
 
 @dataclass
 class PiggyBankView:
-    """The balance now, and what the current month (as YYYY-MM) has deposited so far."""
+    """The balance now, and what one month has deposited so far. Months are given as YYYY-MM."""
 
     month: str
+    # The months beside it, or None if ExCal can't use them
+    previous: Optional[str]
+    next: Optional[str]
     balance: float
     deposited: float
 

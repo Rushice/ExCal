@@ -1,5 +1,5 @@
-{# The part of the piggy bank page that depends on what is saved #}
-<section id="piggy-bank-figures">
+{# The part of the piggy bank page that depends on what is saved. Replies to changes replace it #}
+<section id="piggy-bank-figures" {%- if replaces_figures is defined %} hx-swap-oob="true"{% endif %}>
   <dl class="figures">
     <div class="main"><dt>Balance</dt> <dd>{{ view.balance | money }}</dd></div>
     <div><dt>Deposited in {{ view.month | month_name }}</dt> <dd>{{ view.deposited | money }}</dd></div>

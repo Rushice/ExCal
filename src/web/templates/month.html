@@ -22,5 +22,9 @@
 <h1>{{ view.month | month_name }}</h1>
 {% include "add_expense.html" %}
 {% include "month_expenses.html" %}
+<details class="filter">
+  <summary>Set salary</summary>
+  {% with form = salary_form(view.month, shown.query) %}{% include "amount_form.html" %}{% endwith %}
+</details>
 <p class="links"><a class="button" href="/summary/{{ view.month }}">Summary for {{ view.month | month_name }}</a></p>
 {% endblock %}

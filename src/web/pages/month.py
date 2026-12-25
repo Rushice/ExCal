@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
 from periods import month_key, parse_month_key
+from web.pages.salary import salary_form
 from web.pages.expenses import add_form_context
 from web.rendering import render
 from web.shown_month import ListOptions, month_context
@@ -34,4 +35,4 @@ def _show_month(request: Request, month: str | None, options: ListOptions) -> Re
     with request_tracker() as tracker:
         context = month_context(tracker, month, options)
         context |= add_form_context(tracker.category_manager.categories)
-    return render(request, "month.html", **context)
+    return render(request, "month.html", salary_form=salary_form, **context)

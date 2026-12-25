@@ -103,8 +103,12 @@ def print_salary(salary: MonthSalary) -> None:
     print(f"\nSalary for {salary.month}: {format_money(salary.amount)}")
 
 
+def salary_change_message(change: AmountChange) -> str:
+    return f"✓ Salary set {_from_to(change)} for {change.month}"
+
+
 def print_salary_change(change: AmountChange) -> None:
-    print(f"✓ Salary set {_from_to(change)} for {change.month}")
+    print(salary_change_message(change))
 
 
 def print_summary(summary: Summary) -> None:
@@ -182,23 +186,35 @@ def print_balance(balance: float) -> None:
     print(f"Piggy bank balance: {format_money(balance)}")
 
 
+def balance_change_message(change: AmountChange) -> str:
+    return f"✓ Piggy bank balance set {_from_to(change)}"
+
+
 def print_balance_change(change: AmountChange) -> None:
-    print(f"✓ Piggy bank balance set {_from_to(change)}")
+    print(balance_change_message(change))
 
 
-def print_deposit(deposit: Deposit) -> None:
+def deposit_message(deposit: Deposit) -> str:
     if deposit.amount > 0:
         done = f"Deposited {format_money(deposit.amount)} into"
     else:
         done = f"Took {format_money(-deposit.amount)} out of"
-    print(
+    return (
         f"✓ {done} the piggy bank for {deposit.month}. "
         f"Deposited this month: {format_money(deposit.month_total)}"
     )
 
 
+def print_deposit(deposit: Deposit) -> None:
+    print(deposit_message(deposit))
+
+
+def deposits_change_message(change: AmountChange) -> str:
+    return f"✓ Deposits set {_from_to(change)} for {change.month}"
+
+
 def print_deposits_change(change: AmountChange) -> None:
-    print(f"✓ Deposits set {_from_to(change)} for {change.month}")
+    print(deposits_change_message(change))
 
 
 def _from_to(change: AmountChange) -> str:
