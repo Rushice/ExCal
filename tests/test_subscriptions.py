@@ -17,7 +17,7 @@ def subscriptions(tracker):
 
 def saved(make_tracker):
     """The descriptions of the subscriptions a fresh run finds."""
-    return [s.description for _, s in make_tracker().subscriptions_manager.subscriptions]
+    return [s.description for s in make_tracker().subscriptions_manager.subscriptions]
 
 
 def test_month_changes_do_not_leak_into_subscriptions(tracker, subscriptions, make_tracker):
@@ -25,7 +25,7 @@ def test_month_changes_do_not_leak_into_subscriptions(tracker, subscriptions, ma
     tracker.get_expenses(JAN)[0].amount = 1
     tracker.delete_expense(1)
 
-    assert [(s.description, s.amount) for _, s in subscriptions.subscriptions] == [("Gym", 98)]
+    assert [(s.description, s.amount) for s in subscriptions.subscriptions] == [("Gym", 98)]
     subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
     assert saved(make_tracker) == ["Gym", "Music"]
 
@@ -64,7 +64,7 @@ def test_failed_save_keeps_old_subscriptions(subscriptions, make_tracker, break_
         subscriptions.delete_subscription(1)
 
     assert saved(make_tracker) == ["Gym"]
-    assert [s.description for _, s in subscriptions.subscriptions] == ["Gym"]
+    assert [s.description for s in subscriptions.subscriptions] == ["Gym"]
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,7 @@ def test_existing_month_is_not_changed_by_new_subscriptions(make_tracker):
 def test_start_date_is_normalised_and_validated(tracker, make_tracker):
     manager = tracker.subscriptions_manager
     manager.add_subscription(98, "Bills", "Gym", "2023/7/5")
-    assert manager.subscriptions[0][1].date == "2023-07-05"
+    assert manager.subscriptions[0].date == "2023-07-05"
     with pytest.raises(ExCalError, match="Invalid date"):
         manager.add_subscription(98, "Bills", "Bad", "2023-13-01")
     with pytest.raises(ExCalError, match="Invalid date"):
@@ -114,7 +114,7 @@ def test_messages_describe_the_subscription(tracker, capsys):
 
 def test_ids_stay_the_same_and_are_never_reused(make_tracker):
     def ids():
-        return [(i, s.description) for i, s in make_tracker().subscriptions_manager.subscriptions]
+        return [(s.id, s.description) for s in make_tracker().subscriptions_manager.subscriptions]
 
     for name in ("a", "b", "c"):
         make_tracker().subscriptions_manager.add_subscription(5, "Bills", name, "2024-01-01")

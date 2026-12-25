@@ -1,7 +1,7 @@
 from calendar import monthrange
 from dataclasses import replace
 from datetime import datetime
-from typing import List, Tuple
+from typing import List
 
 from amount import validate_amount
 from category_manager import CategoryManager
@@ -17,8 +17,7 @@ class SubscriptionsManager:
         self.category_manager = category_manager
 
     @property
-    def subscriptions(self) -> List[Tuple[int, Expense]]:
-        """Each subscription with the ID that update and delete expect."""
+    def subscriptions(self) -> List[Expense]:
         return self.store.get_subscriptions()
 
     def get_subscriptions_for_month(self, year: int, month: int) -> List[Expense]:
@@ -29,11 +28,12 @@ class SubscriptionsManager:
         on the last day of the month if the month is too short.
         """
         charges = []
-        for _, sub in self.subscriptions:
+        for sub in self.subscriptions:
             start = datetime.strptime(sub.date, "%Y-%m-%d")
             if (start.year, start.month) <= (year, month):
                 day = min(start.day, monthrange(year, month)[1])
-                charges.append(replace(sub, date=f"{year:04d}-{month:02d}-{day:02d}"))
+                date = f"{year:04d}-{month:02d}-{day:02d}"
+                charges.append(replace(sub, id=None, date=date))
         return charges
 
     def add_subscription(self, amount: float, category: str, description: str, date: str) -> Expense:

@@ -43,7 +43,7 @@ class ExpenseTracker:
     # ── months ────────────────────────────────────────────────────────────────
 
     def get_expenses(self, month: datetime) -> List[Expense]:
-        return [expense for _, expense in self.store.get_expenses(month_key(month))]
+        return self.store.get_expenses(month_key(month))
 
     def get_salary(self, month: datetime) -> float:
         return self.store.get_salary(month_key(month))
@@ -124,18 +124,18 @@ class ExpenseTracker:
             first, last = period.first, period.last
             filtered = bool(categories) or first is not None
             with warnings_kept(period.warnings):
-                rows = [row for m in period.months for row in self.store.get_expenses(month_key(m))]
+                rows = [e for m in period.months for e in self.get_expenses(m)]
 
                 if categories:
-                    wanted = self._match_categories(categories, [e for _, e in rows])
-                    rows = [(i, e) for i, e in rows if e.category.casefold() in wanted]
+                    wanted = self._match_categories(categories, rows)
+                    rows = [e for e in rows if e.category.casefold() in wanted]
                 if first is not None:
-                    rows = [(i, e) for i, e in rows if e.date >= first]
+                    rows = [e for e in rows if e.date >= first]
                 if last is not None:
-                    rows = [(i, e) for i, e in rows if e.date <= last]
+                    rows = [e for e in rows if e.date <= last]
 
                 if sort is not None:
-                    rows.sort(key=lambda row: SORT_KEYS[sort](row[1]), reverse=reverse)
+                    rows.sort(key=SORT_KEYS[sort], reverse=reverse)
                 elif reverse:
                     rows.reverse()
 

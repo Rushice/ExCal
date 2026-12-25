@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass
@@ -9,6 +10,8 @@ class Expense:
     date: str
     # Paid from the piggy bank rather than the month's budget
     from_piggy_bank: bool = False
+    # What delete and update expect. Only set on one read from the database
+    id: Optional[int] = None
 
     @property
     def is_budgeted(self) -> bool:
