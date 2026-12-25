@@ -19,7 +19,40 @@ fillInToday();
 document.addEventListener("htmx:load", fillInToday);
 document.addEventListener("visibilitychange", fillInToday);
 
-// ── messages in a form's .messages ──
+// ── sending a form ──
+
+// Something else can answer when the server is stopped, such as Tailscale
+const isFromExCal = (xhr) => Boolean(xhr.getResponseHeader("X-ExCal"));
+
+// A second tap soon after the first must not hit something that moved under it
+let tapsTimer;
+function ignoreTaps() {
+  document.body.classList.add("ignore-taps");
+  clearTimeout(tapsTimer);
+  tapsTimer = setTimeout(() => document.body.classList.remove("ignore-taps"), 700);
+}
+
+document.addEventListener("htmx:beforeRequest", ({ detail }) => {
+  ignoreTaps();
+  // Wherever the last change was confirmed, it may no longer be true
+  const old = document.querySelectorAll(`.messages .done, #${detail.elt.id} .messages > *`);
+  for (const message of old) message.remove();
+});
+
+document.addEventListener("htmx:beforeSwap", ({ detail }) => {
+  if (!isFromExCal(detail.xhr)) detail.shouldSwap = false;
+  // Done with, unlike the others that are open in the list
+  else if (!detail.isError) detail.requestConfig.elt.closest(".rows details")?.removeAttribute("open");
+});
+
+// A new list keeps the forms that are open in the old one, with what was typed in them
+document.addEventListener("htmx:oobBeforeSwap", ({ detail }) => {
+  for (const { id } of detail.target.querySelectorAll("details[open] > .changes")) {
+    const changes = detail.fragment.querySelector(`#${id}`);
+    changes?.setAttribute("hx-preserve", "");
+    changes?.closest("details").setAttribute("open", "");
+  }
+});
 
 function showUnreachable(form) {
   const message = document.createElement("p");
@@ -27,24 +60,15 @@ function showUnreachable(form) {
   message.setAttribute("role", "alert");
   message.textContent =
     "ExCal didn't answer. What you typed is still here, and it is safe to try again.";
-  form.querySelector(".messages")?.replaceChildren(message);
+  form.querySelector(".messages").replaceChildren(message);
 }
 
-document.addEventListener("htmx:beforeRequest", ({ detail }) => {
-  // Wherever the last change was confirmed, it may no longer be true
-  const old = document.querySelectorAll(".messages .done");
-  for (const message of [...old, ...(detail.elt.querySelector(".messages")?.children ?? [])]) {
-    // Keep its space for a moment, so that a second tap can't hit something that moved
-    message.classList.add("cleared");
-    setTimeout(() => message.remove(), 1000);
-  }
-});
-document.addEventListener("htmx:sendError", ({ detail }) => showUnreachable(detail.elt));
-document.addEventListener("htmx:timeout", ({ detail }) => showUnreachable(detail.elt));
-
-// Something else can answer when the server is stopped, such as Tailscale
-document.addEventListener("htmx:beforeSwap", ({ detail }) => {
-  if (detail.xhr.getResponseHeader("X-ExCal")) return;
-  detail.shouldSwap = false;
-  showUnreachable(detail.elt);
+// Also when there was no reply
+document.addEventListener("htmx:afterRequest", ({ detail }) => {
+  ignoreTaps();
+  // The reply may have replaced the form that was sent, or its list
+  const form = document.getElementById(detail.requestConfig.elt.id);
+  if (!isFromExCal(detail.xhr)) showUnreachable(form);
+  const message = document.querySelector(".messages .done") ?? form?.querySelector(".messages .error");
+  message?.scrollIntoView({ block: "nearest" });
 });

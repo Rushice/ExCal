@@ -1,15 +1,9 @@
 {# On success this form is replaced by a new one, and if refused by itself with what was typed #}
-{# Every change replaces the list, so the page sends one at a time. A reply is lost if its form is gone #}
 {# The method and action still save it, with a plainer reply, if htmx didn't load #}
 <form id="add-subscription" method="post" action="/subscriptions" hx-post="/subscriptions"
-      hx-swap="outerHTML" hx-sync="closest main:drop" hx-disabled-elt="find button" autocomplete="off">
+      hx-swap="outerHTML" autocomplete="off">
   <input type="hidden" name="token" value="{{ form.token }}" autocomplete="off">
   {% include "_subscription_fields.html" %}
-  <div class="messages">
-    {% if confirmation is defined %}
-    <p class="done" role="status">{{ confirmation }}</p>
-    {% endif %}
-    {% include "_errors.html" %}
-  </div>
   <button>Add subscription</button>
+  <div class="messages">{% include "_messages.html" %}</div>
 </form>

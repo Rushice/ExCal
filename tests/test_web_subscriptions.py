@@ -108,6 +108,7 @@ REFUSED = [
     ({"date": ""}, "Invalid date ''"),
     ({"date": "2024-02-30"}, "Invalid date '2024-02-30'"),
     ({"category": "Fod"}, "Did you mean Food?"),
+    ({"category": ""}, "Choose a category"),
 ]
 
 
@@ -201,16 +202,15 @@ def test_a_refused_edit_keeps_what_was_typed(subscribe, page, submit, saved, typ
     assert saved() == before
 
 
-def test_a_category_that_left_the_config_has_to_be_replaced(subscribe, page, submit, saved, tmp_path):
+def test_a_category_that_left_the_config_has_to_be_replaced(subscribe, page, submit, saved, rename_category):
     subscribe()
-    path = tmp_path / "config.toml"
     # Similar enough that ExCal would take the old name to mean the new one
-    path.write_text(path.read_text().replace("'Bills'", "'Bills and rent'"))
+    rename_category("Bills", "Bills and rent")
     html = page()
     assert "Bills is no longer in your config. Choose another category to save changes" in visible_text(html)
     assert "category" not in read_form(html, "edit-subscription-1")[2]
     response = submit(html, "edit-subscription-1", amount="5")
-    assert response.status_code == 422 and "Category" in visible_text(response.text)
+    assert response.status_code == 422 and "Choose a category" in visible_text(response.text)
     assert saved() == [(1, 98, "Bills", "Gym", "2024-01-31")]
     response = submit(html, "edit-subscription-1", category="Food")
     assert "no longer in your config" not in response.text

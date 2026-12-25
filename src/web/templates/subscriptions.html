@@ -9,5 +9,7 @@
   <summary>Add a subscription</summary>
   {% include "add_subscription.html" %}
 </details>
+{# Stays in view however far down the list the change was made #}
+<div id="list-messages" class="messages" aria-live="polite"></div>
 {% include "subscription_list.html" %}
 {% endblock %}

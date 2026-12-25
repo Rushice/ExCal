@@ -1,7 +1,5 @@
 """Adding an expense from the web app's month page."""
 
-import sqlite3
-from contextlib import closing
 from datetime import datetime
 
 import pytest
@@ -91,10 +89,9 @@ def test_the_list_keeps_its_filter_and_sorting(tracker, add):
     assert "category=Food&sort=amount&reverse=true" in read_form(response.text, FORM)[1]
 
 
-def test_a_filter_that_stopped_working_does_not_hide_a_save(client, submit, saved, tmp_path):
+def test_a_filter_that_stopped_working_does_not_hide_a_save(client, submit, saved, rename_category):
     page = client.get("/?category=Bills").text
-    path = tmp_path / "config.toml"
-    path.write_text(path.read_text().replace("'Bills'", "'Rent'"))
+    rename_category("Bills", "Rent")
     response = submit(page, FORM, **LUNCH)
     assert response.status_code == 200
     assert "✓ Added $12.50" in response.text and "Lunch" in response.text
@@ -136,7 +133,7 @@ def test_the_first_expense_saves_the_month_with_its_subscriptions(tracker, add, 
         ({"date": ""}, "Invalid date ''"),
         ({"date": None}, "Invalid date ''"),
         ({"date": "2024-02-30"}, "Invalid date '2024-02-30'"),
-        ({"category": None}, "Category"),
+        ({"category": None}, "Choose a category"),
         ({"category": "Fod"}, "Did you mean Food?"),
         ({"from_piggy_bank": "true"}, "there is only $0.00 in the piggy bank"),
     ],
@@ -159,11 +156,9 @@ def test_a_refused_expense_keeps_what_was_typed(client, submit, month_is_saved, 
     assert submit(response.text, FORM, **LUNCH, from_piggy_bank=None).status_code == 200
 
 
-def test_a_busy_database_says_so_beside_the_form(tracker, client, submit, saved, database, monkeypatch):
+def test_a_busy_database_says_so_beside_the_form(tracker, client, submit, saved, database, busy_database):
     page = client.get("/").text
-    monkeypatch.setattr(store, "BUSY_TIMEOUT", 0.05)
-    with closing(sqlite3.connect(database, isolation_level=None)) as other:
-        other.execute("BEGIN IMMEDIATE")
+    with busy_database():
         response = submit(page, FORM, **LUNCH)
     assert response.status_code == 503
     assert f"The database {database} is busy" in visible_text(response.text)

@@ -1,16 +1,15 @@
 """Changes to expenses, sent from the month page."""
 
-from typing import Annotated, Any, Dict, List
+from typing import Annotated, Any, Dict
 
 from fastapi import APIRouter, Form, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from amount import parse_amount
-from category import Category
 from config import Config
-from errors import AlreadySavedError, ExCalError
+from errors import ExCalError
 from printing import added_expense_message, deleted_expense_message, edited_expense_message
-from web.forms import FormToken, category_names, new_form_token
+from web.forms import FormToken, TypedDetails, category_names, new_form_token, save_once
 from web.rendering import error_status, render
 from web.shown_month import ShownMonth, changed_month_context
 from web.tracker import request_tracker
@@ -18,14 +17,8 @@ from web.tracker import request_tracker
 router = APIRouter()
 
 
-class NewExpense(BaseModel):
-    """The form as typed, so that it can be shown again if it is refused."""
-
+class NewExpense(TypedDetails):
     token: FormToken = Field(default_factory=new_form_token)
-    amount: str = ""
-    category: str = ""
-    description: str = ""
-    date: str = ""
     from_piggy_bank: bool = False
 
 
@@ -33,28 +26,31 @@ class SentExpense(NewExpense):
     token: FormToken  # Never made up for a form that was sent without one
 
 
-class EditedExpense(BaseModel):
-    """
-    All of an expense's details as typed, whether or not they were changed.
+class EditedExpense(TypedDetails):
+    """The details as typed, and as they were when the page was made."""
 
-    A field that was left blank arrives as if it wasn't sent, so it can't mean "unchanged".
-    """
+    old_amount: str = ""
+    old_category: str = ""
+    old_description: str = ""
+    old_date: str = ""
 
-    amount: str = ""
-    category: str = ""
-    description: str = ""
-    date: str = ""
+    @property
+    def changes(self) -> Dict[str, Any]:
+        """
+        Only the details that were changed in the form, for the edit command.
 
-
-def add_form_context(
-    categories: List[Category], form: NewExpense | None = None
-) -> Dict[str, Any]:
-    """What add_expense.html shows, besides the month. It is a new form unless one is given."""
-    return {
-        "form": form or NewExpense(),
-        "is_new_form": form is None,
-        "categories": category_names(categories),
-    }
+        The page may be out of date, so sending the others would undo newer changes to them.
+        """
+        changes: Dict[str, Any] = {}
+        if self.amount != self.old_amount:
+            changes["amount"] = parse_amount(self.amount)
+        if self.category != self.old_category:
+            changes["category"] = self.chosen_category
+        if self.description != self.old_description:
+            changes["description"] = self.description
+        if self.date != self.old_date:
+            changes["date"] = self.date
+        return changes
 
 
 @router.post("/expenses")
@@ -63,33 +59,40 @@ def add_expense(
     shown: Annotated[ShownMonth, Query()],
     form: Annotated[SentExpense, Form()],
 ) -> Response:
-    added = None
     try:
         with request_tracker() as tracker:
-            try:
-                # Before looking at what was typed, which may have changed since it was saved
-                tracker.store.check_form_token(form.token)
-                added = tracker.add_expense(
+            added, confirmation = save_once(
+                tracker,
+                form.token,
+                lambda: tracker.add_expense(
                     parse_amount(form.amount),
-                    form.category,
+                    form.chosen_category,
                     form.description,
                     form.date,
                     form.from_piggy_bank,
                     form_token=form.token,
-                )
-                confirmation = added_expense_message(added)
-            except AlreadySavedError as e:
-                confirmation = str(e)
+                ),
+                added_expense_message,
+            )
             context = changed_month_context(tracker, shown)
-            context |= add_form_context(tracker.category_manager.categories)
     except ExCalError as e:
-        # This can't use the database, which may be what went wrong
-        context = add_form_context(Config().categories, form)
-        status = error_status(request, e)
-        return render(request, "add_expense.html", status, shown=shown, messages=[str(e)], **context)
+        return render(
+            request,
+            "add_expense.html",
+            error_status(request, e),
+            shown=shown,
+            form=form,
+            is_new_form=False,
+            # Not from the database, which may be what went wrong
+            categories=category_names(Config().categories),
+            messages=[str(e)],
+        )
     return render(
         request,
-        "expense_added.html",
+        "saved.html",
+        reply="add_expense.html",
+        form=NewExpense(),
+        is_new_form=True,
         confirmation=confirmation,
         saved_month=added and added.date[:7],
         **context,
@@ -108,13 +111,12 @@ def edit_expense(
     form: Annotated[EditedExpense, Form()],
 ) -> Response:
     with request_tracker() as tracker:
-        edited = tracker.edit_expense(
-            expense_id, parse_amount(form.amount), form.category, form.description, form.date
-        )
+        edited = tracker.edit_expense(expense_id, **form.changes)
         context = changed_month_context(tracker, shown)
     return render(
         request,
-        "expense_changed.html",
+        "saved.html",
+        reply="_confirmation.html",
         confirmation=edited_expense_message(),
         saved_month=edited.date[:7],
         **context,
@@ -130,8 +132,8 @@ def delete_expense(
         context = changed_month_context(tracker, shown)
     return render(
         request,
-        "expense_changed.html",
+        "saved.html",
+        reply="_confirmation.html",
         confirmation=deleted_expense_message(),
-        saved_month=None,
         **context,
     )

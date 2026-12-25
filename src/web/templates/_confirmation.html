@@ -1,2 +1,4 @@
+{# If the page shows a month and the change is saved in another, this says which #}
+{% set saved_month = saved_month | default(none) %}
 <p class="done" role="status">{{ confirmation }}
   {%- if saved_month and saved_month != shown.month %}. It went to <a href="/month/{{ saved_month }}">{{ saved_month | month_name }}</a>{% endif %}</p>

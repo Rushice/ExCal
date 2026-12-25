@@ -3,31 +3,22 @@
 from typing import Annotated, Any, Dict
 
 from fastapi import APIRouter, Form, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from amount import parse_amount
 from config import Config
-from errors import AlreadySavedError, ExCalError
+from errors import ExCalError
 from expense import Expense
 from expense_tracker import ExpenseTracker
 from printing import subscription_change_message
-from web.forms import FormToken, category_names, new_form_token
+from web.forms import FormToken, TypedDetails, category_names, new_form_token, save_once
 from web.rendering import error_status, render
 from web.tracker import request_tracker
 
 router = APIRouter()
 
 
-class SubscriptionDetails(BaseModel):
-    """What was typed, so that it can be shown again if it is refused."""
-
-    amount: str = ""
-    category: str = ""
-    description: str = ""
-    date: str = ""
-
-
-class NewSubscription(SubscriptionDetails):
+class NewSubscription(TypedDetails):
     token: FormToken = Field(default_factory=new_form_token)
 
 
@@ -46,25 +37,26 @@ def show_subscriptions(request: Request) -> Response:
 def add_subscription(request: Request, form: Annotated[SentSubscription, Form()]) -> Response:
     try:
         with request_tracker() as tracker:
-            try:
-                # Before looking at what was typed, which may have changed since it was saved
-                tracker.store.check_form_token(form.token)
-                added = tracker.subscriptions_manager.add_subscription(
+            _, confirmation = save_once(
+                tracker,
+                form.token,
+                lambda: tracker.subscriptions_manager.add_subscription(
                     parse_amount(form.amount),
-                    form.category,
+                    form.chosen_category,
                     form.description,
                     form.date,
                     form_token=form.token,
-                )
-                confirmation = subscription_change_message("Added", added)
-            except AlreadySavedError as e:
-                confirmation = str(e)
+                ),
+                lambda added: subscription_change_message("Added", added),
+            )
             context = _list_context(tracker)
     except ExCalError as e:
         return _show_refused(request, "add_subscription.html", form, e)
     return render(
         request,
-        "subscription_added.html",
+        "saved.html",
+        reply="add_subscription.html",
+        figures="subscription_list.html",
         form=NewSubscription(),
         confirmation=confirmation,
         **context,
@@ -73,14 +65,14 @@ def add_subscription(request: Request, form: Annotated[SentSubscription, Form()]
 
 @router.put("/subscriptions/{subscription_id}")
 def update_subscription(
-    request: Request, subscription_id: int, form: Annotated[SubscriptionDetails, Form()]
+    request: Request, subscription_id: int, form: Annotated[TypedDetails, Form()]
 ) -> Response:
     try:
         with request_tracker() as tracker:
             updated = tracker.subscriptions_manager.update_subscription(
                 subscription_id,
                 parse_amount(form.amount),
-                form.category,
+                form.chosen_category,
                 form.description,
                 form.date,
             )
@@ -89,7 +81,7 @@ def update_subscription(
         response = _show_refused(
             request, "edit_subscription.html", form, e, subscription_id=subscription_id
         )
-        # Replace the form, not the list as when it is saved
+        # Replace the form, not the page's message as when it is saved
         response.headers["HX-Retarget"] = "this"
         response.headers["HX-Reswap"] = "outerHTML"
         return response
@@ -115,8 +107,8 @@ def _list_context(tracker: ExpenseTracker) -> Dict[str, Any]:
     }
 
 
-def _edit_form(subscription: Expense) -> SubscriptionDetails:
-    return SubscriptionDetails(
+def _edit_form(subscription: Expense) -> TypedDetails:
+    return TypedDetails(
         amount=f"{subscription.amount:.2f}",
         category=subscription.category,
         description=subscription.description,
@@ -124,12 +116,19 @@ def _edit_form(subscription: Expense) -> SubscriptionDetails:
     )
 
 
-def _show_changed_list(request: Request, change: str, context: Dict[str, Any]) -> Response:
-    return render(request, "subscription_list.html", change=change, **context)
+def _show_changed_list(request: Request, confirmation: str, context: Dict[str, Any]) -> Response:
+    return render(
+        request,
+        "saved.html",
+        reply="_confirmation.html",
+        figures="subscription_list.html",
+        confirmation=confirmation,
+        **context,
+    )
 
 
 def _show_refused(
-    request: Request, template: str, form: SubscriptionDetails, error: ExCalError, **context: object
+    request: Request, template: str, form: TypedDetails, error: ExCalError, **context: object
 ) -> Response:
     """Show a form again with what was typed, without the database, which may be what went wrong."""
     return render(

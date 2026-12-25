@@ -145,7 +145,7 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 
 - It opens on the current month, with its expenses, totals, salary and deposits. Use the arrows or the month box to see another month.
 - To add an expense, fill in the form at the top of the month. The date starts as today on your device's clock, or blank if you are looking at another month. If the date is in another month than the one shown, the expense goes there and the page tells you.
-- To edit or delete an expense, tap it in the list. The rules are the same as for `edit` and `delete`: an expense can keep a category that is no longer in `config.toml`, and one moved to another month leaves the list, with a message saying where it went. Deleting asks you to confirm first.
+- To edit or delete an expense, tap it in the list. The rules are the same as for `edit` and `delete`: an expense can keep a category that is no longer in `config.toml`, and one moved to another month leaves the list, with a message saying where it went. Only the details you change in the form are saved, so changes made to the others on another device are kept. Deleting asks you to confirm first.
 - To set a month's salary, open **Set salary** on its page or its summary.
 - If the connection drops while saving, what you typed stays in the form. Send it again: a new expense, subscription or deposit is only added once, even if the first try did reach ExCal.
 - **Filter and sort** does what `view -c`, `-s` and `-r` do. The choices are kept in the address, so you can bookmark them.

@@ -57,7 +57,7 @@ def month_context(
 
 
 def changed_month_context(tracker: ExpenseTracker, shown: ShownMonth) -> Dict[str, Any]:
-    """The same for the reply to a change, which replaces the list on the page."""
+    """The same for saved.html, which replaces the list on the page after a change."""
     try:
         context = month_context(tracker, shown.month, shown)
     except DatabaseError:
@@ -66,4 +66,4 @@ def changed_month_context(tracker: ExpenseTracker, shown: ShownMonth) -> Dict[st
         # The filter can stop working, such as when the only expense in a category that has
         # left the config is deleted. The change was saved, so don't show that as an error
         context = month_context(tracker, shown.month, ListOptions())
-    return context | {"replaces_list": True}
+    return context | {"figures": "month_expenses.html"}

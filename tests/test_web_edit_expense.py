@@ -1,11 +1,7 @@
 """Editing and deleting expenses from the web app's month page."""
 
-import sqlite3
-from contextlib import closing
-
 import pytest
 
-import store
 from conftest import read_form, visible_text
 
 pytestmark = pytest.mark.usefixtures("fixed_now")
@@ -52,17 +48,6 @@ def saved(make_tracker):
     return read
 
 
-@pytest.fixture
-def drop_food(tmp_path):
-    """Take the Food category out of the config."""
-
-    def drop():
-        path = tmp_path / "config.toml"
-        path.write_text(path.read_text().replace("'Food'", "'Groceries'"))
-
-    return drop
-
-
 # ── editing ───────────────────────────────────────────────────────────────────
 
 
@@ -76,13 +61,36 @@ def test_editing_an_expense_saves_it_and_shows_the_new_list_and_totals(lunch, ed
     assert saved() == [(lunch, 20, "Bills", "Feast", "2024-03-05")]
 
 
-def test_the_form_starts_with_what_is_saved(lunch, client, edit, saved):
+def test_the_form_starts_with_what_is_saved(lunch, client):
     fields = read_form(client.get("/").text, f"edit-expense-{lunch}")[2]
-    assert fields == {
+    lunch_details = {
         "amount": "12.50", "category": "Food", "description": "Lunch", "date": "2024-03-04"
     }
+    assert lunch_details.items() <= fields.items()
+
+
+def test_an_out_of_date_form_only_changes_what_was_changed_in_it(
+    tracker, client, submit, make_tracker, saved
+):
+    tracker.piggy_bank.set_balance(100)
+    tracker.add_expense(80, "Food", "Feast", "2024-03-09", from_piggy_bank=True)
+    page = client.get("/").text
+    make_tracker().edit_expense(1, 60, date="2024-03-10")
+    submit(page, "edit-expense-1", description="Banquet")
+    assert saved() == [(1, 60, "Food", "Banquet", "2024-03-10")]
+    assert make_tracker().piggy_bank.balance == 40
+    submit(page, "edit-expense-1", category="Bills")
+    submit(page, "edit-expense-1", date="2024-03-11")
+    assert saved() == [(1, 60, "Bills", "Banquet", "2024-03-11")]
+    submit(page, "edit-expense-1", amount="50")
+    assert saved() == [(1, 50, "Bills", "Banquet", "2024-03-11")]
+
+
+def test_saving_without_changing_anything_says_so(lunch, edit, saved):
     before = saved()
-    assert edit(lunch).status_code == 200
+    response = edit(lunch)
+    assert response.status_code == 422
+    assert_shown_beside_the_form(response, "Nothing to change")
     assert saved() == before
 
 
@@ -91,17 +99,10 @@ def test_a_description_can_be_cleared(lunch, edit, saved):
     assert saved() == [(lunch, 12.5, "Food", "", "2024-03-04")]
 
 
-def test_an_expense_whose_category_left_the_config_can_keep_it(lunch, drop_food, edit, saved):
-    drop_food()
+def test_an_expense_whose_category_left_the_config_can_keep_it(lunch, rename_category, edit, saved):
+    rename_category("Food", "Groceries")
     assert edit(lunch, amount="13").status_code == 200
     assert saved() == [(lunch, 13, "Food", "Lunch", "2024-03-04")]
-
-
-def test_editing_a_piggy_bank_purchase_moves_the_balance(tracker, edit, make_tracker):
-    tracker.piggy_bank.set_balance(100)
-    tracker.add_expense(80, "Food", "Feast", "2024-03-09", from_piggy_bank=True)
-    assert edit(1, amount="60").status_code == 200
-    assert make_tracker().piggy_bank.balance == 40
 
 
 def test_an_expense_moved_to_another_month_says_where_it_went(tracker, lunch, edit, saved):
@@ -146,15 +147,8 @@ def test_deleting_asks_first(tracker, client):
     assert "hx-confirm=\"Delete Mom&#39;s &#34;tea&#34; &lt;b&gt; for $5.00?\"" in client.get("/").text
 
 
-def test_deleting_a_piggy_bank_purchase_returns_its_amount(tracker, delete, make_tracker):
-    tracker.piggy_bank.set_balance(100)
-    tracker.add_expense(80, "Food", "Feast", "2024-03-09", from_piggy_bank=True)
-    assert delete(1).status_code == 200
-    assert make_tracker().piggy_bank.balance == 100
-
-
-def test_deleting_the_last_expense_that_the_filter_matches(lunch, drop_food, delete, saved):
-    drop_food()
+def test_deleting_the_last_expense_that_the_filter_matches(lunch, rename_category, delete, saved):
+    rename_category("Food", "Groceries")
     response = delete(lunch, "/?category=Food")
     assert response.status_code == 200 and "✓ Expense deleted" in response.text
     assert saved() == []
@@ -170,6 +164,10 @@ def test_coming_subscriptions_cannot_be_changed_here(tracker, client):
 # ── refused and failed changes ────────────────────────────────────────────────
 
 
+# What to type in each form before sending it
+CHANGES = {"edit": {"amount": "99"}, "delete": {}}
+
+
 def assert_shown_beside_the_form(response, message):
     """Only the message is sent, so that the form keeps what was typed."""
     assert message in visible_text(response.text)
@@ -183,11 +181,10 @@ def assert_shown_beside_the_form(response, message):
     [
         ({"amount": "abc"}, "Invalid amount 'abc'. Use a number, such as 12.50"),
         ({"amount": ""}, "Invalid amount ''"),
-        ({"amount": "-3"}, "Amount must be at least 0.01"),
         ({"date": ""}, "Invalid date ''"),
-        ({"date": "2024-02-30"}, "Invalid date '2024-02-30'"),
+        ({"category": ""}, "Choose a category"),
+        # One of the rules that the tracker checks
         ({"category": "Fod"}, "Did you mean Food?"),
-        ({"category": ""}, "Category"),
     ],
 )
 def test_a_refused_edit_says_why_and_changes_nothing(lunch, edit, saved, typed, message):
@@ -198,38 +195,36 @@ def test_a_refused_edit_says_why_and_changes_nothing(lunch, edit, saved, typed, 
     assert saved() == before
 
 
-@pytest.mark.parametrize("change", ["edit", "delete"])
+@pytest.mark.parametrize("change", CHANGES)
 def test_an_expense_deleted_elsewhere(tracker, lunch, client, submit, make_tracker, saved, change):
     tracker.add_expense(5, "Food", "Tea", "2024-03-06")
     page = client.get("/").text
     make_tracker().delete_expense(lunch)
     before = saved()
-    response = submit(page, f"{change}-expense-{lunch}")
+    response = submit(page, f"{change}-expense-{lunch}", **CHANGES[change])
     assert response.status_code == 404
     assert_shown_beside_the_form(response, f"No expense with ID {lunch}")
     assert saved() == before
 
 
-@pytest.mark.parametrize("change", ["edit", "delete"])
+@pytest.mark.parametrize("change", CHANGES)
 def test_a_failed_or_busy_save_changes_nothing(
-    lunch, client, submit, saved, database, monkeypatch, break_saves, change
+    lunch, client, submit, saved, busy_database, break_saves, change
 ):
     page = client.get("/").text
     before = saved()
-    monkeypatch.setattr(store, "BUSY_TIMEOUT", 0.05)
-    with closing(sqlite3.connect(database, isolation_level=None)) as other:
-        other.execute("BEGIN IMMEDIATE")
-        response = submit(page, f"{change}-expense-{lunch}")
+    with busy_database():
+        response = submit(page, f"{change}-expense-{lunch}", **CHANGES[change])
     assert response.status_code == 503
     assert_shown_beside_the_form(response, "is busy")
     break_saves("expenses")
-    response = submit(page, f"{change}-expense-{lunch}")
+    response = submit(page, f"{change}-expense-{lunch}", **CHANGES[change])
     assert response.status_code == 500
     assert_shown_beside_the_form(response, "disk full")
     assert saved() == before
 
 
-@pytest.mark.parametrize("change", ["edit", "delete"])
+@pytest.mark.parametrize("change", CHANGES)
 @pytest.mark.parametrize("origin", [None, "null", "http://evil.example"])
 def test_a_change_from_another_site_is_refused(lunch, client, submit, saved, change, origin):
     page = client.get("/").text
@@ -237,8 +232,7 @@ def test_a_change_from_another_site_is_refused(lunch, client, submit, saved, cha
     del client.headers["Origin"]
     if origin is not None:
         client.headers["Origin"] = origin
-    typed = {"amount": "99"} if change == "edit" else {}
-    assert submit(page, f"{change}-expense-{lunch}", **typed).status_code == 403
+    assert submit(page, f"{change}-expense-{lunch}", **CHANGES[change]).status_code == 403
     assert saved() == before
 
 

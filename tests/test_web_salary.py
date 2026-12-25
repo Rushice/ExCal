@@ -1,11 +1,7 @@
 """Setting a month's salary from the web app's month and summary pages."""
 
-import sqlite3
-from contextlib import closing
-
 import pytest
 
-import store
 from conftest import read_form, visible_text
 
 pytestmark = pytest.mark.usefixtures("fixed_now")
@@ -91,7 +87,7 @@ def test_a_refused_salary_keeps_what_was_typed(client, submit, month_is_saved, p
 
 
 def test_a_salary_can_be_sent_again_after_a_failed_save(
-    tracker, client, submit, salary, database, break_saves, repair_saves, monkeypatch
+    tracker, client, submit, salary, break_saves, repair_saves, busy_database
 ):
     page = client.get(PAGES[0]).text
     break_saves()
@@ -99,9 +95,7 @@ def test_a_salary_can_be_sent_again_after_a_failed_save(
     assert response.status_code == 500 and "disk full" in response.text
     repair_saves()
 
-    monkeypatch.setattr(store, "BUSY_TIMEOUT", 0.05)
-    with closing(sqlite3.connect(database, isolation_level=None)) as other:
-        other.execute("BEGIN IMMEDIATE")
+    with busy_database():
         response = submit(response.text, FORM)
     assert response.status_code == 503 and "is busy" in response.text
     assert salary() == 0

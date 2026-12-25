@@ -1,10 +1,16 @@
 {# A refused change only replaces .messages, so what was typed stays. The list replaces both on success #}
 {% set address = "/expenses/" ~ expense.id ~ "?" ~ shown.query %}
-{# Both are disabled while either is saving. Without htmx, the method and action get an error page #}
-<fieldset class="changes">
+{# Without htmx, the method and action get an error page #}
+<fieldset class="changes" id="change-expense-{{ expense.id }}">
   <form id="edit-expense-{{ expense.id }}" method="post" action="{{ address }}" hx-patch="{{ address }}"
-        hx-target="#list-messages" hx-sync="closest fieldset:drop" hx-disabled-elt="closest fieldset"
-        autocomplete="off">
+        hx-target="#list-messages" hx-disabled-elt="main button, closest fieldset" autocomplete="off">
+    {# Only what differs from these is changed. Text fields, as hidden ones would keep line breaks #}
+    <div hidden>
+      <input name="old_amount" value="{{ "%.2f" | format(expense.amount) }}">
+      <input name="old_category" value="{{ expense.category }}">
+      <input name="old_description" value="{{ expense.description }}">
+      <input name="old_date" value="{{ expense.date }}">
+    </div>
     <div class="fields">
       <label>Amount
         <input name="amount" value="{{ "%.2f" | format(expense.amount) }}" inputmode="decimal" required>
@@ -30,13 +36,13 @@
         </select>
       </label>
     </div>
-    <div class="messages"></div>
     <button>Save changes</button>
+    <div class="messages"></div>
   </form>
   <form id="delete-expense-{{ expense.id }}" method="post" action="{{ address }}" hx-delete="{{ address }}"
-        hx-target="#list-messages" hx-sync="closest fieldset:drop" hx-disabled-elt="closest fieldset"
+        hx-target="#list-messages" hx-disabled-elt="main button, closest fieldset"
         hx-confirm="Delete {{ expense.description or "this expense" }} for {{ expense.amount | money }}?">
-    <div class="messages"></div>
     <button class="danger">Delete</button>
+    <div class="messages"></div>
   </form>
 </fieldset>

@@ -5,7 +5,7 @@ from fastapi.responses import RedirectResponse
 
 from periods import month_key, parse_month_key
 from web.pages.salary import salary_form
-from web.pages.expenses import add_form_context
+from web.pages.expenses import NewExpense
 from web.rendering import render
 from web.shown_month import ListOptions, month_context
 from web.tracker import request_tracker
@@ -34,5 +34,11 @@ def jump_to_month(month: str = "") -> Response:
 def _show_month(request: Request, month: Optional[str], options: ListOptions) -> Response:
     with request_tracker() as tracker:
         context = month_context(tracker, month, options)
-        context |= add_form_context(tracker.category_manager.categories)
-    return render(request, "month.html", salary_form=salary_form, **context)
+    return render(
+        request,
+        "month.html",
+        form=NewExpense(),
+        is_new_form=True,
+        salary_form=salary_form,
+        **context,
+    )
