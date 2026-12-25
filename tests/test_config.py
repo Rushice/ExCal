@@ -13,8 +13,8 @@ CATEGORIES = "[categories]\nneeds = ['Food']\nwants = ['Travel']\n"
 
 @pytest.fixture
 def write_config(tmp_path):
-    def write(text, folder="."):
-        path = tmp_path / folder / "config.toml"
+    def write(text, folder=".", name="config.toml"):
+        path = tmp_path / folder / name
         path.parent.mkdir(exist_ok=True)
         path.write_text(text)
         return str(path)
@@ -58,14 +58,19 @@ def test_bad_config_gives_a_clear_error(write_config, text, message):
         Config(write_config(text))
 
 
-def test_config_is_found_next_to_the_app_then_in_the_current_folder(
-    write_config, tmp_path, monkeypatch
-):
+@pytest.fixture
+def config_folders(tmp_path, monkeypatch):
+    """Empty folders standing in for the two ExCal looks for its config in."""
     app, cwd = tmp_path / "app", tmp_path / "cwd"
     app.mkdir()
     cwd.mkdir()
     monkeypatch.setattr(config_module, "app_folder", lambda: app)
     monkeypatch.chdir(cwd)
+    return app, cwd
+
+
+def test_config_is_found_next_to_the_app_then_in_the_current_folder(write_config, config_folders):
+    app, cwd = config_folders
 
     with pytest.raises(ExCalError, match="No config.toml found"):
         Config()
@@ -73,6 +78,47 @@ def test_config_is_found_next_to_the_app_then_in_the_current_folder(
     assert Path(Config().data_folder) == cwd / "d"
     write_config("dataFolder = 'd'\n", "app")
     assert Path(Config().data_folder) == app / "d"
+
+
+@pytest.mark.parametrize("folder", ["app", "cwd"])
+def test_local_config_is_used_instead_of_the_one_beside_it(
+    write_config, config_folders, tmp_path, folder
+):
+    write_config("dataFolder = 'shared'\n", folder)
+    write_config("dataFolder = 'local'\n", folder, "config.local.toml")
+    assert Path(Config().data_folder) == tmp_path / folder / "local"
+
+
+@pytest.mark.parametrize(
+    "app_name, cwd_name",
+    [("config.toml", "config.local.toml"), ("config.local.toml", "config.toml")],
+)
+def test_config_next_to_the_app_is_used_first_whichever_name_it_has(
+    write_config, config_folders, app_name, cwd_name
+):
+    app, _ = config_folders
+    write_config("dataFolder = 'd'\n", "app", app_name)
+    write_config("dataFolder = 'd'\n", "cwd", cwd_name)
+    assert Path(Config().data_folder) == app / "d"
+
+
+def test_local_config_is_not_merged_with_the_shared_one(write_config, config_folders):
+    write_config("dataFolder = 'd'\n" + CATEGORIES + "[goals]\nneeds = 60\n", "app")
+    write_config("dataFolder = 'd'\n", "app", "config.local.toml")
+    config = Config()
+    assert config.categories == []
+    assert config.goals == {"needs": 50, "wants": 30, "savings": 20}
+
+
+def test_error_names_the_local_config_when_it_is_used(write_config, config_folders):
+    app, _ = config_folders
+    write_config("dataFolder = 'd'\n", "app")
+    write_config(CATEGORIES, "app", "config.local.toml")
+    with pytest.raises(ExCalError) as error:
+        Config()
+    assert str(error.value) == (
+        f"dataFolder must be set to a folder path in {app / 'config.local.toml'}"
+    )
 
 
 def test_readme_example_is_a_valid_config(write_config):
