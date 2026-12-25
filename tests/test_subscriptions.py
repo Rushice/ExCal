@@ -5,6 +5,7 @@ import pytest
 
 import storage
 from errors import ExCalError
+from printing import print_subscription_change
 
 JAN = datetime(2024, 1, 1)
 
@@ -124,9 +125,9 @@ def test_undated_subscription_gives_a_clear_error(make_tracker, data_dir):
 
 def test_messages_describe_the_subscription(tracker, capsys):
     manager = tracker.subscriptions_manager
-    manager.add_subscription(98, "Bills", "Gym", "2023-07-05")
-    manager.update_subscription(0, 1200.5, "Food", "Meals", "2024-01-02")
-    manager.delete_subscription(0)
+    print_subscription_change("Added", manager.add_subscription(98, "Bills", "Gym", "2023-07-05"))
+    print_subscription_change("Updated", manager.update_subscription(0, 1200.5, "Food", "Meals", "2024-01-02"))
+    print_subscription_change("Deleted", manager.delete_subscription(0))
     assert capsys.readouterr().out.splitlines() == [
         "✓ Added subscription Gym: $98.00 in Bills, starting 2023-07-05",
         "✓ Updated subscription Meals: $1,200.50 in Food, starting 2024-01-02",

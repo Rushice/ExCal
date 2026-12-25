@@ -3,6 +3,10 @@ import math
 from errors import ExCalError
 
 
+def format_money(amount: float) -> str:
+    return f"{'-' if amount < 0 else ''}${abs(amount):,.2f}"
+
+
 def validate_amount(amount: float, allow_zero: bool = False) -> float:
     """Return the amount rounded to cents, or raise ExCalError if it is unusable."""
     if not math.isfinite(amount):

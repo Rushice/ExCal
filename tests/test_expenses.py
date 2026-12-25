@@ -5,6 +5,7 @@ import pytest
 
 import storage
 from errors import ExCalError
+from printing import print_added_expense, print_salary_change
 
 JAN = datetime(2024, 1, 1)
 
@@ -52,12 +53,9 @@ def test_corrupt_month_is_never_overwritten(tracker, data_dir, content):
     assert path.read_bytes() == content
 
 
-def test_failed_save_keeps_old_data_and_reports_no_success(
-    tracker, data_dir, monkeypatch, capsys
-):
+def test_failed_save_keeps_old_data(tracker, data_dir, monkeypatch):
     tracker.add_expense(5, "Food", "kept", "2024-01-02")
     before = (data_dir / "2024-01").read_bytes()
-    capsys.readouterr()
     break_replace(monkeypatch)
 
     with pytest.raises(ExCalError, match="disk full"):
@@ -67,7 +65,6 @@ def test_failed_save_keeps_old_data_and_reports_no_success(
     with pytest.raises(ExCalError, match="disk full"):
         tracker.set_salary(100, "2024", "1")
 
-    assert "✓" not in capsys.readouterr().out
     assert (data_dir / "2024-01").read_bytes() == before
     assert [p.name for p in data_dir.iterdir()] == ["2024-01"]
     assert descriptions(tracker) == ["kept"]
@@ -142,10 +139,10 @@ def test_missing_salary_counts_as_zero(tracker, data_dir):
 
 
 def test_add_shows_the_date_it_used(tracker, capsys):
-    tracker.add_expense(5, "Food", "x", "2024/1/2")
+    print_added_expense(tracker.add_expense(5, "Food", "x", "2024/1/2"))
     assert "✓ Added $5.00 to Food on 2024-01-02" in capsys.readouterr().out
 
 
 def test_salary_message_shows_both_amounts_as_money(tracker, capsys):
-    tracker.set_salary(4000, "2024", "1")
+    print_salary_change(tracker.set_salary(4000, "2024", "1"))
     assert "✓ Salary set from $0.00 to $4,000.00 for 2024-01" in capsys.readouterr().out

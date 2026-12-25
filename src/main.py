@@ -3,6 +3,7 @@ import io
 import sys
 from typing import Optional
 
+import printing
 from category_manager import CategoryManager
 from config import Config
 from errors import ExCalError
@@ -144,7 +145,7 @@ Examples:
 
 def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """
-    Run one parsed command.
+    Run one parsed command and print its result.
 
     Everything is loaded from disk each time, so that commands in interactive mode
     see changes made by earlier commands, by another window, or to the config.
@@ -154,54 +155,75 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
     subscription_manager = SubscriptionsManager(config, category_manager)
     tracker = ExpenseTracker(config, subscription_manager, category_manager)
 
+    try:
+        _run_command(args, parser, tracker)
+    except ExCalError as e:
+        printing.print_warnings(e.warnings)
+        raise
+
+
+def _run_command(
+    args: argparse.Namespace, parser: argparse.ArgumentParser, tracker: ExpenseTracker
+) -> None:
     match args.command:
         case "add":
-            tracker.add_expense(
+            printing.print_added_expense(tracker.add_expense(
                 args.amount, args.category, args.description, args.date,
                 args.from_piggybank,
-            )
+            ))
         case "delete":
             tracker.delete_expense(args.id, args.year, args.month)
+            printing.print_deleted_expense()
         case "view":
-            tracker.view_all_expenses(
+            printing.print_expense_list(tracker.view_all_expenses(
                 args.year, args.month, args.category,
                 args.from_date, args.to_date, args.sort, args.reverse,
-            )
+            ))
         case "categories":
-            category_manager.print_categories()
+            printing.print_categories(tracker.category_manager.categories)
         case "salary":
             if args.amount is not None:
-                tracker.set_salary(args.amount, args.year, args.month)
+                printing.print_salary_change(tracker.set_salary(args.amount, args.year, args.month))
             else:
-                tracker.view_salary(args.year, args.month)
+                printing.print_salary(tracker.view_salary(args.year, args.month))
         case "summary":
-            tracker.view_summary(args.year, args.month)
+            printing.print_summary(tracker.view_summary(args.year, args.month))
         case "subscriptions":
-            match args.subscriptions_command:
-                case "add":
-                    subscription_manager.add_subscription(
-                        args.amount, args.category, args.description, args.date
-                    )
-                case "list" | None:
-                    subscription_manager.list_subscriptions()
-                case "update":
-                    subscription_manager.update_subscription(
-                        args.id, args.amount, args.category, args.description, args.date
-                    )
-                case "delete":
-                    subscription_manager.delete_subscription(args.id)
+            _run_subscriptions_command(args, tracker.subscriptions_manager)
         case "piggybank":
-            match args.piggybank_command:
-                case "show" | None:
-                    tracker.piggy_bank.print_balance()
-                case "set":
-                    tracker.piggy_bank.set_balance(args.amount)
-                case "deposit":
-                    tracker.deposit(args.amount, args.year, args.month)
-                case "deposits":
-                    tracker.set_deposits(args.amount, args.year, args.month)
+            _run_piggybank_command(args, tracker)
         case _:
             parser.print_help()
+
+
+def _run_subscriptions_command(args: argparse.Namespace, manager: SubscriptionsManager) -> None:
+    match args.subscriptions_command:
+        case "add":
+            added = manager.add_subscription(
+                args.amount, args.category, args.description, args.date
+            )
+            printing.print_subscription_change("Added", added)
+        case "list" | None:
+            printing.print_subscriptions(manager.subscriptions)
+        case "update":
+            updated = manager.update_subscription(
+                args.id, args.amount, args.category, args.description, args.date
+            )
+            printing.print_subscription_change("Updated", updated)
+        case "delete":
+            printing.print_subscription_change("Deleted", manager.delete_subscription(args.id))
+
+
+def _run_piggybank_command(args: argparse.Namespace, tracker: ExpenseTracker) -> None:
+    match args.piggybank_command:
+        case "show" | None:
+            printing.print_balance(tracker.piggy_bank.balance)
+        case "set":
+            printing.print_balance_change(tracker.piggy_bank.set_balance(args.amount))
+        case "deposit":
+            printing.print_deposit(tracker.deposit(args.amount, args.year, args.month))
+        case "deposits":
+            printing.print_deposits_change(tracker.set_deposits(args.amount, args.year, args.month))
 
 
 def main(argv: Optional[list[str]] = None) -> None:

@@ -1,11 +1,11 @@
 from pathlib import Path
 from typing import Optional
 
-from amount import validate_amount
+from amount import format_money, validate_amount
 from config import Config
 from errors import ExCalError
 from expense import Expense, check_number
-from reports import format_money
+from results import AmountChange
 from storage import corrupt_file_error, read_json, write_json
 
 
@@ -13,8 +13,9 @@ class PiggyBank:
     """
     The piggy bank's balance, stored on its own rather than worked out from the entries.
 
-    See docs/adr/0001-piggy-bank-stored-balance.md. The balance is read when first
-    needed, so a corrupt file only stops the commands that use it.
+    It isn't tied to any month, and money set aside before using ExCal has no entries
+    to add up. The balance is read when first needed, so a corrupt file only stops the
+    commands that use it.
     """
 
     def __init__(self, config: Config):
@@ -68,14 +69,8 @@ class PiggyBank:
 
     # ── commands ──────────────────────────────────────────────────────────────
 
-    def print_balance(self) -> None:
-        print(f"Piggy bank balance: {format_money(self.balance)}")
-
-    def set_balance(self, amount: float) -> None:
+    def set_balance(self, amount: float) -> AmountChange:
         amount = validate_amount(amount, allow_zero=True)
         old_balance = self.balance
         self._save(amount)
-        print(
-            f"✓ Piggy bank balance set from {format_money(old_balance)} "
-            f"to {format_money(amount)}"
-        )
+        return AmountChange(old_balance, amount)
