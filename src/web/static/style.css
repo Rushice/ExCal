@@ -187,14 +187,18 @@ button:disabled { opacity: 0.55; cursor: default; }
     bottom: auto;
     order: 0;
     display: flex;
-    flex-direction: row-reverse;
+    flex-flow: row-reverse wrap; /* With a wide font, the switcher and links need a line each */
     align-items: center;
-    justify-content: space-between;
+    column-gap: 1rem;
     padding: 0.5rem max(1rem, calc((100% - 46rem) / 2));
     border-top: 0;
     border-bottom: 1px solid var(--line);
   }
-  .pages a { padding: 0.7rem 0.6rem; font-size: 1rem; }
+  /* Neither may shrink, as their contents would then run into the other */
+  .switcher, .pages { flex: none; }
+  .switcher input { flex: none; width: 11.5rem; }
+  .pages { margin-right: auto; }
+  .pages a { padding: 0.7rem 0.5rem; font-size: 1rem; }
   .rows li { grid-template: "date description category amount" auto / 4rem 1fr 9rem 8rem; align-items: baseline; }
   .rows time { text-align: left; }
   .rows.full-dates li { grid-template-columns: 9rem 1fr 9rem 8rem; }

@@ -31,7 +31,7 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 class AccessRules:
     """
     Refuse requests for other hosts and changes sent by other sites, and add the security
-    headers to every response.
+    headers to every response, even if something goes wrong while making it.
 
     Without the host check, another site could point its own name at this computer and
     read the pages as if they were its own. Without the origin check, it could send changes.
@@ -47,9 +47,12 @@ class AccessRules:
 
         request = Request(scope)
         is_static = scope["path"].startswith("/static/")
+        has_started = False
 
         async def send_with_headers(message: Message) -> None:
+            nonlocal has_started
             if message["type"] == "http.response.start":
+                has_started = True
                 headers = MutableHeaders(scope=message)
                 headers.update(HEADERS)
                 # Static files can be kept, but browsers must check that they are up to date
@@ -62,7 +65,13 @@ class AccessRules:
             app = _refuse_origin(request)
         else:
             app = self.app
-        await app(scope, receive, send_with_headers)
+        try:
+            await app(scope, receive, send_with_headers)
+        except Exception:
+            # Handled here, as the framework's own error page wouldn't get the headers
+            if not has_started:
+                await _report_unexpected_error(request)(scope, receive, send_with_headers)
+            raise  # The server logs it, with its traceback
 
 
 def _has_allowed_host(request: Request) -> bool:
@@ -91,3 +100,8 @@ def _refuse_host(request: Request) -> ASGIApp:
 def _refuse_origin(request: Request) -> ASGIApp:
     message = "ExCal only accepts changes from its own pages. Reload the page and try again"
     return render_error(request, 403, [message])
+
+
+def _report_unexpected_error(request: Request) -> ASGIApp:
+    message = "ExCal ran into an unexpected problem. Its log has the details"
+    return render_error(request, 500, [message])
