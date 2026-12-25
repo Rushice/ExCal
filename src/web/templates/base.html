@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#176b4d">
   <title>{% block title %}{% endblock %} · ExCal</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/style.css">
   {# Show the app's errors, which htmx would ignore, and add nothing that the security policy blocks #}
   <meta name="htmx-config" content='{
@@ -18,6 +20,7 @@
   }'>
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/app.js" defer></script>
+  <script src="/static/register.js" defer></script>
 </head>
 <body>
   {# At the bottom on phones, within reach of a thumb, and at the top on wider screens #}
@@ -33,6 +36,11 @@
   </header>
   {# One change at a time, for every form: a reply can replace what another one is for #}
   <main hx-sync="this:drop" hx-disabled-elt="main button">
+    {% with backup_warning = find_backup_warning() %}
+    {% if backup_warning %}
+    <p class="warning"><strong>Warning:</strong> {{ backup_warning }}</p>
+    {% endif %}
+    {% endwith %}
     {% block content %}{% endblock %}
   </main>
 </body>

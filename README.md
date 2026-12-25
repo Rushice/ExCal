@@ -14,7 +14,7 @@
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - All your data in one SQLite database file
 - Interactive mode for running several commands in a row
-- An optional web app for viewing your months, summaries, subscriptions and piggy bank, and changing them, in a browser
+- An optional web app for viewing your months, summaries, subscriptions and piggy bank, and changing them, in a browser, which you can run at home with daily backups
 
 ## Installation
 
@@ -156,9 +156,21 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 - To deposit, enter an amount on the piggy bank page. To take a mistaken deposit back out, enter its amount and tick **Take this back out**, or enter a negative amount. You can also overwrite the month's deposits or the balance there, as `piggybank deposits set` and `piggybank set` do.
 - Every page shows what is saved at that moment, so reload it to see changes made from the command line.
 
-There is no login, so the server only accepts connections from the computer it runs on. This can't be changed. It also refuses changes sent by other websites open in your browser.
+There is no login, so the server only accepts connections from the computer it runs on. This can't be changed. It also refuses changes sent by other websites open in your browser. To open it from your phone, see [Running it at home](#running-it-at-home).
 
 The web app includes [htmx](https://htmx.org), under the [Zero-Clause BSD licence](src/web/static/htmx.LICENSE.txt).
+
+#### On your phone
+
+On Android, you can add ExCal to your home screen, so that it opens full screen from its own icon:
+
+1. Open ExCal in Chrome at its `https://` address. Browsers only install apps from `https://` addresses, or from `localhost` on the same computer.
+2. Open Chrome's ⋮ menu and look for the option to install the app or add it to your home screen, such as **Install and create shortcut**, then **Install**.
+3. Open ExCal from the new icon. It always starts on the current month.
+
+When the phone can't reach the server, ExCal shows a "No connection" page. Press **Try again** once you are back online. Only that page and the app's icons, styles and scripts are kept on the phone. Your expenses never are, so you can't see or add any without a connection. After you update ExCal, the phone gets the new files the next time you open it.
+
+Chrome on a computer can install it too, from the icon in the address bar or from its ⋮ menu.
 
 ## Configuration
 
@@ -180,6 +192,7 @@ wants = 30
 
 - `database` is the file that holds all your data. It is required, and relative to the folder containing `config.toml` unless you give a full path.
 - `port` is optional, and is where the web app listens. It is a whole number from 1 to 65535, and 8000 if you leave it out. Put it above `[categories]`, such as `port = 9000`, and restart the web app after changing it.
+- `backups` is optional, and is the folder for daily copies of the database when [running it at home](#running-it-at-home). It is relative to the folder containing `config.toml` unless you give a full path, and goes above `[categories]`. If you set it, the web app warns you when your PC stops fetching the copies.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
 - Each category needs a name and can only be listed once, across all groups. Case is ignored, so `Food` and `food` count as the same category.
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
@@ -212,9 +225,12 @@ The copy is in the same folder, named with the old database version and the date
 Older versions of ExCal refuse an upgraded database. To go back to the copy:
 
 1. Close every program using the database.
-2. Move the database out of the folder, along with any files with the same name ending in `-wal` and `-shm`. Leaving an old `-wal` file there could damage the restored data.
-3. Rename the copy to the database's name, such as `excal.db`.
-4. Run the older version of ExCal. A newer one would upgrade the database again.
+2. Make a new, empty folder, even if you have done these steps before, so that nothing in it can be replaced.
+3. Move the database into it, along with any files with the same name followed by `-wal`, `-shm` or `-journal`. Leaving an old `-wal` file behind could damage the restored data.
+4. Make a duplicate of the copy, and give the duplicate the database's name, such as `excal.db`. Keep the copy itself, in case you need it again. If you are asked whether to replace a file, stop: the database hasn't been moved yet.
+5. Run the older version of ExCal. A newer one would upgrade the database again.
+
+If you [run it at home](#running-it-at-home), switch to the older version first, then follow [Restoring a backup](#restoring-a-backup) with the copy's name as the `backup`.
 
 The copy doesn't have anything you saved after the upgrade.
 
@@ -227,6 +243,191 @@ ExCal refuses a file that isn't a SQLite database, a database that belongs to an
 While ExCal is running, SQLite may keep extra files beside the database, ending in `-wal` and `-shm`. They are part of your data, so copy the database only when ExCal isn't running. If a save fails, ExCal shows an error and your data stays as it was.
 
 Older versions kept your data in JSON files in the folder set by `dataFolder`. ExCal no longer reads them, so existing data has to be entered again. It never changes or deletes them, so you can keep them to copy from and delete them yourself.
+
+## Running it at home
+
+You can keep the web app running on an always-on Linux computer at home, such as an old laptop or a Raspberry Pi, and open it from your phone through [Tailscale](https://tailscale.com), a private network that only your own devices can join. Your data stays on your own computers: the laptop holds the live database and a copy from each day, and your PC fetches those copies.
+
+> [!WARNING]
+> **ExCal has no login.** Tailscale is all that keeps other people out: any device that can reach the app can read and change your data. Never turn on Tailscale Funnel for it, which would put it on the internet, and don't share the laptop or invite other people to your tailnet.
+
+These steps call the always-on computer "the laptop" and the one that keeps the extra copies "the PC". They assume a Linux distribution with systemd on the laptop, and Windows with WSL on the PC. Replace anything in `<angle brackets>`:
+
+- `<laptop>` is the laptop's name on Tailscale, which you get in step 1.
+- `<user>` is your user name on the laptop.
+
+### 1. Connect your devices
+
+1. Install [Tailscale](https://tailscale.com/download) on the laptop, the PC and your phone, and sign in to the same account on each. On the laptop, that is `curl -fsSL https://tailscale.com/install.sh | sh`, then `sudo tailscale up`. On the PC, install it on Windows and not inside WSL, [as Tailscale recommends](https://tailscale.com/kb/1295/install-windows-wsl2). WSL can then reach the laptop through Windows.
+2. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS Certificates** on the DNS page, if they aren't on already. MagicDNS lets your devices find each other by name. Certificates are listed publicly, so the laptop's name on Tailscale becomes public, but your data doesn't.
+3. On the Machines page, find the laptop's name. This is `<laptop>` in the steps below. If a command in WSL can't find it, use its full name instead, such as `<laptop>.<tailnet>.ts.net`.
+4. Open the laptop's menu there and choose **Disable key expiry**, or it will drop off the network after a few months.
+
+### 2. Prepare the laptop
+
+1. Stop it from sleeping, including when its lid is closed. Skip the first command on a computer without a lid:
+
+   ```bash
+   sudo mkdir -p /etc/systemd/logind.conf.d
+   printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' | sudo tee /etc/systemd/logind.conf.d/excal-lid.conf
+   sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+   ```
+
+   Restart the laptop for this to take effect.
+2. Set the same time zone as on the PC, since the copies are named by date: `timedatectl` shows it, and `sudo timedatectl set-timezone <Region/City>` changes it.
+3. Turn on SSH, which the PC needs to fetch the copies. On Debian, Ubuntu or Raspberry Pi OS: `sudo apt install openssh-server git`.
+4. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then ExCal in your home folder, with the `web` extra:
+
+   ```bash
+   cd ~
+   git clone https://github.com/Rushice/ExCal.git
+   cd ExCal
+   uv sync --extra web
+   ```
+
+Keep ExCal in `~/ExCal`, because the service files and the commands below expect it there.
+
+### 3. Set up the config
+
+On the laptop, run `cp -n config.toml config.local.toml` in `~/ExCal`, which leaves a `config.local.toml` that is already there as it is. Then edit `config.local.toml`. Set your categories and goals, and add `backups = "backups"` below `database`. Leave `database` as `excal.db`, which the commands below expect.
+
+If the PC has ExCal too, give it a separate database for development and testing, so that nothing you try there touches real data. Do this after moving your data in the next step: create a `config.local.toml` on the PC the same way, with `database = "test.db"` and no `backups`.
+
+### 4. Create or move your data
+
+If you are starting fresh, run `./run.sh view` in `~/ExCal` on the laptop. It creates the database, which has to exist before the first backup. Then go to step 5.
+
+If you already have data, do this on the computer that has it:
+
+1. Close every ExCal window, and stop the web app if it is running.
+2. Run `ls excal.db*` in the database's folder. If it lists a file ending in `-wal` or `-shm`, ExCal is still running or was cut off. Close it, or run `excal view` once to tidy up, and look again. Copying the database without its `-wal` file can lose data.
+3. Copy it to the laptop. The second command, which you should only run if the first worked, gives it its real name. It fails with "File exists" if the laptop already has a database, so doing this again can't replace newer data:
+
+   ```bash
+   scp excal.db <user>@<laptop>:ExCal/incoming.db
+   ssh <user>@<laptop> 'cd ExCal && ln incoming.db excal.db && rm incoming.db'
+   ```
+
+4. On the laptop, run `./run.sh view` in `~/ExCal` and check that your expenses are there.
+5. Rename the old file to a name that isn't in use, such as `excal-moved.db`, so that you don't add to it by mistake.
+
+### 5. Start the service and the daily backup
+
+On the laptop, as your normal user and without `sudo`:
+
+```bash
+loginctl enable-linger    # Start your services at boot, without waiting for you to log in
+systemctl --user enable --now ~/ExCal/hosting/excal.service
+systemctl --user link ~/ExCal/hosting/excal-backup.service
+systemctl --user enable --now ~/ExCal/hosting/excal-backup.timer
+systemctl --user start excal-backup.service    # Make the first copy now
+```
+
+- `systemctl --user status excal` shows whether the app is running, and `journalctl --user -u excal` shows its messages. It restarts by itself after a crash.
+- `ls ~/ExCal/backups` should list today's copy, such as `excal-backup-2026-03-15.db`. If not, `journalctl --user -u excal-backup` says why.
+- A copy is made every day at 04:00, or at the next start if the laptop was off. It is safe to make one while ExCal is in use. To make one yourself, run the last command again. It replaces the laptop's copy for that day, so don't do it if you may need that copy to undo a mistake.
+
+### 6. Open it from your phone
+
+On the laptop, run `sudo tailscale serve --bg 8000`, with your own `port` if you set one. It stays on after a restart.
+
+`tailscale serve status` shows the address, such as `https://<laptop>.<tailnet>.ts.net`. Open it on your phone with Tailscale connected. The status should say "tailnet only", never "Funnel on". You can then [add it to your home screen](#on-your-phone).
+
+### 7. Fetch the backups to your PC
+
+In WSL on the PC:
+
+1. Install ExCal in `~/ExCal`, as in step 2. The daily task runs whatever is checked out there.
+2. Make an SSH key with `ssh-keygen` if you don't have one, and add it to the laptop with `ssh-copy-id <user>@<laptop>`. The task can't type a passphrase, so use a key without one.
+3. Fetch the copies by hand, to check that it works. The folders are the laptop's `backups`, relative to your home folder there, and where to keep the copies on the PC:
+
+   ```bash
+   cd ~
+   ExCal/.venv/bin/python ExCal/src/fetch_backups.py <user>@<laptop> ExCal/backups excal-backups
+   ```
+
+Then, in PowerShell on the PC, create a task that does this every day at noon:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "--cd ~ -e ExCal/.venv/bin/python ExCal/src/fetch_backups.py <user>@<laptop> ExCal/backups excal-backups"
+$trigger = New-ScheduledTaskTrigger -Daily -At 12:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "ExCal backups" -Action $action -Trigger $trigger -Settings $settings
+Start-ScheduledTask -TaskName "ExCal backups"
+```
+
+If the PC is off or asleep at noon, Windows starts the task after it is next on, usually after a delay of about 10 minutes. It may also wait until you sign in to Windows, so don't expect new copies while nobody is signed in.
+
+This uses your default WSL distribution; add `-d <distribution>` before `--cd` for another one. In Task Scheduler, the task's last run result should be `0x0`. If it isn't, run the command from step 3 to see the error.
+
+- Each computer keeps its newest 30 copies, and deletes older ones only after saving a new one. It never deletes files with other names.
+- Every copy is checked before it is kept. The PC never replaces a good copy that it already has, even if the laptop makes another one for that day.
+- Copies dated in the future, from a clock that was wrong, aren't fetched and don't count towards the 30.
+- Once the PC holds a good copy from today or yesterday, it records the time in `last-fetch` in the laptop's `backups` folder. If that time is missing or more than 3 days old, every page of the web app shows a warning. Check the task on the PC first, then the timer on the laptop with `systemctl --user list-timers`.
+
+### Using the command line on the laptop
+
+The command line and the web app can use the database at the same time:
+
+```bash
+ssh <user>@<laptop>
+cd ExCal
+./run.sh view
+```
+
+### Updating
+
+On the laptop, in `~/ExCal`:
+
+```bash
+systemctl --user stop excal
+git pull
+uv sync --extra web
+systemctl --user daemon-reload    # In case the service files changed
+systemctl --user start excal
+```
+
+If the new version upgraded the database, `journalctl --user -u excal` says where the copy from before the [upgrade](#upgrades) is. It does so once you have opened a page.
+
+Update the PC's copy too, with `git pull` and `uv sync`.
+
+### Restoring a backup
+
+This goes back to how everything was when that backup was made. The database you have now isn't deleted, but moved to a new folder.
+
+1. Close any ExCal windows on the laptop.
+2. Choose a backup from `ls ~/ExCal/backups`. If the laptop doesn't have the one you want, send it from the PC, and use `backup=incoming.db` in the next step:
+
+   ```bash
+   scp ~/excal-backups/excal-backup-<yyyy-mm-dd>.db <user>@<laptop>:ExCal/incoming.db
+   ```
+
+3. On the laptop, paste all of this into bash at once, with the date you want in the first line:
+
+   ```bash
+   backup="backups/excal-backup-<yyyy-mm-dd>.db"
+   (
+     set -e    # Stop at the first command that fails
+     cd ~/ExCal
+     folder=$(mktemp -d "before-restore-$(date +%Y-%m-%d)-XXXXXX")    # A new one every time
+     cp "$backup" "$folder/restored.db"
+     systemctl --user stop excal
+     for file in excal.db-wal excal.db-shm excal.db-journal excal.db; do
+       if [ -e "$file" ]; then mv "$file" "$folder/"; fi
+     done
+     mv "$folder/restored.db" excal.db
+     systemctl --user start excal
+     echo "Restored. What you had before is in ~/ExCal/$folder"
+   )
+   ```
+
+4. If it says "Restored", open the app and check your expenses.
+
+If it stops with an error instead, nothing is lost, but the web app may be stopped and your database may already be in the newest `before-restore` folder. Fix the problem and do step 3 again before you use ExCal. You can also do it again with another date if you chose the wrong one. Every try makes its own folder and never changes the earlier ones or the backups.
+
+To undo a restore, do step 3 again with `backup=<folder>/excal.db`, where `<folder>` is the `before-restore` folder it made. Don't if that folder also has an `excal.db-wal` file, which happens only if ExCal was cut off: the latest changes are in that file, and this would leave them out.
+
+Keep the `before-restore` folders until you are sure you don't need them. On a new laptop, follow the setup steps instead. In step 4, send the PC's newest copy in place of `excal.db`, and don't rename it afterwards.
 
 ## Development
 

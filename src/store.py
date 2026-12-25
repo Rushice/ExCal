@@ -172,17 +172,11 @@ class Store:
         try:
             backup = _create_backup_file(path, version)
             try:
-                # Copying through SQLite includes the changes still in the -wal file. It can't
-                # copy from the connection that holds the write lock, so this needs another
-                with (
-                    closing(sqlite3.connect(_to_uri(path, "rw"), uri=True)) as source,
-                    closing(sqlite3.connect(_to_uri(backup, "rw"), uri=True)) as target,
-                ):
-                    source.backup(target)
+                copy_database(path, backup)
             except BaseException:
                 _delete_backup(backup)
                 raise
-        except (sqlite3.Error, OSError) as e:
+        except (DatabaseError, OSError) as e:
             raise DatabaseError(
                 f"Could not copy the database {self.path} before upgrading it, "
                 f"so it was not upgraded: {e}"
@@ -464,6 +458,40 @@ class Store:
 
     def set_balance(self, amount: float) -> None:
         self._execute("UPDATE piggy_bank SET balance_cents = ?", _to_cents(amount))
+
+
+def copy_database(path: Path, copy: Path) -> None:
+    """
+    Fill an empty file with a copy of the database as last saved, even while it is in use.
+
+    The errors only give the reason, for the caller to say what it was doing.
+    """
+    try:
+        # Copying through SQLite includes the changes still in the -wal file. It can't copy
+        # from a connection that holds the write lock, so this always opens another
+        with (
+            closing(sqlite3.connect(_to_uri(path.resolve(), "rw"), uri=True)) as source,
+            closing(sqlite3.connect(_to_uri(copy.resolve(), "rw"), uri=True)) as target,
+        ):
+            source.backup(target)
+            target.execute("PRAGMA journal_mode = DELETE")  # So that the copy is a single file
+    except sqlite3.Error as e:
+        raise DatabaseError(str(e)) from e
+
+
+def check_copy(copy: Path) -> None:
+    """Raise a DatabaseError with the reason if this isn't a whole ExCal database."""
+    try:
+        # Immutable, so that SQLite puts no files of its own beside it
+        uri = f"{_to_uri(copy.resolve(), 'ro')}&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as connection:
+            [(result,)] = connection.execute("PRAGMA integrity_check(1)")
+            # An empty file passes the check above
+            connection.execute("SELECT 1 FROM expenses LIMIT 1")
+    except sqlite3.Error as e:
+        raise DatabaseError(str(e)) from e
+    if result != "ok":
+        raise DatabaseError(result)
 
 
 def _create_backup_file(database: Path, version: int) -> Path:

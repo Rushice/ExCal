@@ -1,11 +1,10 @@
-from pathlib import Path
-
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from errors import ExCalError
+from web import phone
 from web.access import AccessRules
 from web.pages import expenses, month, piggy_bank, salary, subscriptions, summary
 from web.rendering import error_status, render_error
@@ -17,6 +16,7 @@ ROUTERS = [
     salary.router,
     subscriptions.router,
     piggy_bank.router,
+    phone.router,
 ]
 
 
@@ -24,7 +24,7 @@ def create_app() -> FastAPI:
     # FastAPI's own API pages load scripts from other sites
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(AccessRules)
-    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
+    app.mount("/static", StaticFiles(directory=phone.STATIC))
     for router in ROUTERS:
         app.include_router(router)
 

@@ -44,6 +44,7 @@ class Config:
     def __init__(self, config_path: Optional[str] = None):
         self.config_path = Path(config_path) if config_path else find_config()
         self._database: Path = Path()
+        self._backups: Optional[Path] = None
         self._port: int = DEFAULT_PORT
         self._categories: List[Category] = []
         self._goals: Dict[BudgetBracket, float] = {}
@@ -61,20 +62,24 @@ class Config:
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             raise ConfigError(f"Invalid TOML in {self.config_path}: {e}") from e
 
-        database = self._parse_database(config_data)
+        database = self._parse_path(config_data, "database", "must be set to a file path")
+        backups = None
+        if "backups" in config_data:
+            backups = self._parse_path(config_data, "backups", "must be a folder path")
         port = self._parse_port(config_data)
         categories = self._parse_categories(config_data)
         goals = self._parse_goals(config_data)
 
         self._database = database
+        self._backups = backups
         self._port = port
         self._categories = categories
         self._goals = goals
 
-    def _parse_database(self, config_data: dict) -> Path:
-        value = config_data.get("database")
+    def _parse_path(self, config_data: dict, name: str, rule: str) -> Path:
+        value = config_data.get(name)
         if not isinstance(value, str) or not value.strip():
-            raise ConfigError(f"database must be set to a file path in {self.config_path}")
+            raise ConfigError(f"{name} {rule} in {self.config_path}")
         # A relative path is relative to the config file, not the current folder
         return self.config_path.resolve().parent / value
 
@@ -142,6 +147,11 @@ class Config:
     @property
     def database(self) -> Path:
         return self._database
+
+    @property
+    def backups(self) -> Optional[Path]:
+        """The folder for the daily copies of the database, or None if they aren't used."""
+        return self._backups
 
     @property
     def port(self) -> int:

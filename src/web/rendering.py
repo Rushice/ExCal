@@ -9,6 +9,8 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from amount import format_money
+from backups import fetch_warning
+from config import Config
 from errors import ConfigError, DatabaseBusyError, DatabaseError, ExCalError, NotFoundError
 
 # The status for each kind of ExCalError. The closest class in this list is used
@@ -22,17 +24,38 @@ ERROR_STATUSES = {
 REFUSED_CHANGE = 422  # Used instead of 400 when something was to be changed
 
 
-def render(request: Request, template: str, status: int = 200, **context: object) -> Response:
-    return _templates.TemplateResponse(request, template, context, status_code=status)
+def render(
+    request: Request,
+    template: str,
+    status: int = 200,
+    media_type: str = "text/html",
+    **context: object,
+) -> Response:
+    return _templates.TemplateResponse(
+        request, template, context, status_code=status, media_type=media_type
+    )
+
+
+def _backup_warning() -> str | None:
+    try:
+        folder = Config().backups
+    except ConfigError:
+        return None  # Pages that use the config show this error themselves
+    return fetch_warning(folder) if folder else None
 
 
 def render_error(
-    request: Request, status: int, messages: Iterable[str], warnings: Iterable[str] = ()
+    request: Request,
+    status: int,
+    messages: Iterable[str],
+    warnings: Iterable[str] = (),
+    **context: object,
 ) -> Response:
     """Show errors on a page of their own or, if a form was sent, beside it."""
+    context |= {"messages": messages, "warnings": warnings}
     if "HX-Request" not in request.headers:
-        return render(request, "error.html", status, messages=messages, warnings=warnings)
-    response = render(request, "_errors.html", status, messages=messages, warnings=warnings)
+        return render(request, "error.html", status, **context)
+    response = render(request, "_errors.html", status, **context)
     # The rest of the form is left alone, with what was typed
     response.headers["HX-Retarget"] = "find .messages"
     response.headers["HX-Reswap"] = "innerHTML"
@@ -69,6 +92,8 @@ _templates = Jinja2Templates(
         lstrip_blocks=True,
     )
 )
+# Called by base.html, so that only full pages look for it
+_templates.env.globals["find_backup_warning"] = _backup_warning
 _templates.env.filters.update(
     money=format_money, month_name=_month_name, short_date=_short_date, full_date=_full_date
 )
