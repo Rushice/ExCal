@@ -1,0 +1,17 @@
+{# The part of the subscriptions page that depends on what is saved #}
+<section id="subscription-list">
+  {% if subscriptions %}
+  <ul class="rows full-dates">
+    {% for subscription in subscriptions %}
+    <li>
+      <span class="description">{{ subscription.description }}</span>
+      <span class="amount">{{ subscription.amount | money }}</span>
+      <time datetime="{{ subscription.date }}">From {{ subscription.date | full_date }}</time>
+      <span class="category">{{ subscription.category }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No subscriptions yet.</p>
+  {% endif %}
+</section>

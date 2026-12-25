@@ -55,6 +55,11 @@ def _short_date(date: str) -> str:
     return f"{day.day} {day:%b}"
 
 
+def _full_date(date: str) -> str:
+    """Show 2026-03-05 as 5 Mar 2026."""
+    return f"{_short_date(date)} {date[:4]}"
+
+
 _templates = Jinja2Templates(
     env=Environment(
         loader=FileSystemLoader(Path(__file__).parent / "templates"),
@@ -64,4 +69,6 @@ _templates = Jinja2Templates(
         lstrip_blocks=True,
     )
 )
-_templates.env.filters.update(money=format_money, month_name=_month_name, short_date=_short_date)
+_templates.env.filters.update(
+    money=format_money, month_name=_month_name, short_date=_short_date, full_date=_full_date
+)

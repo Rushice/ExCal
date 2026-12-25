@@ -22,6 +22,13 @@ def parse_month_key(text: Optional[str]) -> datetime:
     return datetime(int(year), int(month), 1)
 
 
+def parse_year_key(text: str) -> int:
+    """Return the year given as exactly YYYY."""
+    if not re.fullmatch(r"[1-9][0-9]{3}", text):
+        raise ExCalError(f"Invalid year '{text}'. Use YYYY")
+    return int(text)
+
+
 def parse_year(text: Optional[str]) -> int:
     if text is None:
         return datetime.now().year

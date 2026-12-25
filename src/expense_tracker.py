@@ -21,7 +21,15 @@ from periods import (
 )
 from piggy_bank import PiggyBank
 from reports import ReportPeriod, missing_month_warnings, missing_salary_warning, summarise
-from results import AmountChange, Deposit, ExpenseList, MonthSalary, MonthView, Summary
+from results import (
+    AmountChange,
+    Deposit,
+    ExpenseList,
+    MonthSalary,
+    MonthView,
+    PiggyBankView,
+    Summary,
+)
 from store import Store
 from subscriptions_manager import SubscriptionsManager
 
@@ -300,6 +308,12 @@ class ExpenseTracker:
             self.store.set_deposits(key, amount)
             self.piggy_bank.adjust(amount - old_total)
         return AmountChange(old_total, amount, key)
+
+    def view_piggy_bank(self) -> PiggyBankView:
+        """Return the balance and the current month's deposits, as they are at one moment."""
+        month = parse_month_key(None)
+        with self.store.read_transaction():
+            return PiggyBankView(month_key(month), self.piggy_bank.balance, self.get_deposits(month))
 
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> Summary:
         with self.store.read_transaction():

@@ -76,6 +76,15 @@ class MonthView:
 
 
 @dataclass
+class PiggyBankView:
+    """The balance now, and what the current month (as YYYY-MM) has deposited so far."""
+
+    month: str
+    balance: float
+    deposited: float
+
+
+@dataclass
 class BreakdownLine:
     name: str
     amount: float

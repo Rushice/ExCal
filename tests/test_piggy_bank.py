@@ -344,3 +344,26 @@ def test_an_edited_purchase_stays_as_it_was_if_the_balance_cannot_be_saved(
     assert saved.amount == 40
     assert not month_is_saved("2024", "2")
     assert balance(make_tracker, capsys) == "Piggy bank balance: $60.00"
+
+
+def test_the_balance_and_deposits_come_from_one_moment(make_tracker, fixed_now, monkeypatch):
+    make_tracker().deposit(40)
+    tracker, other = make_tracker(), make_tracker()
+
+    def save_between_reads(name):
+        read = getattr(tracker.store, name)
+
+        def read_then_save(*args):
+            value = read(*args)
+            monkeypatch.setattr(tracker.store, name, read)
+            other.deposit(5)
+            return value
+
+        monkeypatch.setattr(tracker.store, name, read_then_save)
+
+    # Whichever is read first, the other must not include what is saved after it
+    for name, total in (("get_balance", 40), ("get_deposits", 45)):
+        save_between_reads(name)
+        view = tracker.view_piggy_bank()
+        assert (view.month, view.balance, view.deposited) == ("2024-03", total, total)
+    assert tracker.view_piggy_bank().balance == 50

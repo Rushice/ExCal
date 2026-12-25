@@ -115,7 +115,7 @@ def test_viewing_needs_no_origin(client):
 # ── headers and files ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("address", ["/", "/month/2024-13", "/nowhere"])
+@pytest.mark.parametrize("address", ["/", "/subscriptions", "/piggybank", "/month/2024-13", "/nowhere"])
 def test_pages_are_never_stored_or_framed(client, address):
     headers = client.get(address).headers
     assert headers["cache-control"] == "no-store"
