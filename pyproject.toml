@@ -11,6 +11,7 @@ dependencies = []
 web = [
     "fastapi>=0.168.4",
     "jinja2>=3.1.6",
+    "python-multipart>=0.0.20",
     "uvicorn>=0.58.0",
 ]
 
@@ -19,6 +20,7 @@ dev = [
     # The web extra's packages, so that a plain "uv run pytest" can run the web tests
     "fastapi",
     "jinja2",
+    "python-multipart",
     "uvicorn",
     "pyinstaller>=6.19.0",
     "pytest>=9.2.0",

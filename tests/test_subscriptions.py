@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from errors import ExCalError
+from errors import ExCalError, NotFoundError
 from printing import print_subscription_change
 
 JAN = datetime(2024, 1, 1)
@@ -40,9 +40,9 @@ def test_update_and_delete(subscriptions, make_tracker):
 
 @pytest.mark.parametrize("subscription_id", [-1, 0, 2, 10**30])
 def test_unknown_ids_are_rejected(subscriptions, make_tracker, subscription_id):
-    with pytest.raises(ExCalError, match=f"^Subscription with ID {subscription_id} does not exist"):
+    with pytest.raises(NotFoundError, match=f"^Subscription with ID {subscription_id} does not exist"):
         subscriptions.update_subscription(subscription_id, 5, "Bills", "x", "2023-07-05")
-    with pytest.raises(ExCalError, match=f"^Subscription with ID {subscription_id} does not exist"):
+    with pytest.raises(NotFoundError, match=f"^Subscription with ID {subscription_id} does not exist"):
         subscriptions.delete_subscription(subscription_id)
     assert saved(make_tracker) == ["Gym"]
 

@@ -41,9 +41,13 @@ def upgraded_database_message(path: Path, backup: Path) -> str:
 # ── expenses ──────────────────────────────────────────────────────────────────
 
 
-def print_added_expense(expense: Expense) -> None:
+def added_expense_message(expense: Expense) -> str:
     paid_from = ", paid from the piggy bank" if expense.from_piggy_bank else ""
-    print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid_from}")
+    return f"✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid_from}"
+
+
+def print_added_expense(expense: Expense) -> None:
+    print(f"\n{added_expense_message(expense)}")
 
 
 def print_edited_expense(expense: Expense) -> None:

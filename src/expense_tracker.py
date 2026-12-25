@@ -8,7 +8,7 @@ from amount import format_money, validate_amount
 from category_manager import CategoryManager, match_name
 from config import Config
 from datetime_parser import parse_datetime
-from errors import ExCalError, warnings_kept
+from errors import ExCalError, NotFoundError, warnings_kept
 from expense import Expense
 from periods import (
     month_key,
@@ -92,6 +92,7 @@ class ExpenseTracker:
         description: str,
         date: Optional[str] = None,
         from_piggy_bank: bool = False,
+        form_token: Optional[str] = None,
     ) -> Expense:
         day = datetime.now() if date is None else parse_datetime(date)
         expense = Expense(
@@ -101,7 +102,7 @@ class ExpenseTracker:
             date=day.strftime("%Y-%m-%d"),
             from_piggy_bank=from_piggy_bank,
         )
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             if from_piggy_bank:
                 self.piggy_bank.check_purchase(expense)
             self._ensure_saved(day)
@@ -153,7 +154,7 @@ class ExpenseTracker:
     def _find_expense(self, expense_id: int) -> Expense:
         expense = self.store.find_expense(expense_id)
         if expense is None:
-            raise ExCalError(f"No expense with ID {expense_id}")
+            raise NotFoundError(f"No expense with ID {expense_id}")
         return expense
 
     def view_all_expenses(

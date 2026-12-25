@@ -1,0 +1,4 @@
+{% with warnings = warnings | default([]) %}{% include "_warnings.html" %}{% endwith %}
+{% for message in messages | default([]) %}
+<p class="error" role="alert">{{ message }}</p>
+{% endfor %}

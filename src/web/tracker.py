@@ -5,7 +5,7 @@ from typing import Iterator
 import expense_tracker
 from config import Config
 from expense_tracker import ExpenseTracker
-from printing import created_database_message
+from printing import created_database_message, upgraded_database_message
 
 logger = logging.getLogger("excal")
 
@@ -22,4 +22,6 @@ def request_tracker() -> Iterator[ExpenseTracker]:
     with expense_tracker.open_tracker(Config()) as tracker:
         if tracker.store.created:
             logger.info(created_database_message(tracker.store.path))
+        if tracker.store.backup is not None:
+            logger.info(upgraded_database_message(tracker.store.path, tracker.store.backup))
         yield tracker

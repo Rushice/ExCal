@@ -5,14 +5,14 @@ import shutil
 import sqlite3
 import time
 from contextlib import closing, contextmanager, suppress
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Iterator, List, Optional
 from urllib.parse import quote
 
-from errors import DatabaseBusyError, DatabaseError, ExCalError
+from errors import AlreadySavedError, DatabaseBusyError, DatabaseError, ExCalError
 from expense import Expense
 
 # The steps that make the tables, from an empty database to version 1, then to version 2 and so
@@ -78,6 +78,8 @@ TABLES = {
 }
 
 BUSY_TIMEOUT = 5  # Seconds to wait for another program to finish saving
+
+FORM_TOKENS_KEPT = timedelta(days=30)
 
 MAX_INTEGER = 2**63 - 1  # The largest SQLite can hold
 
@@ -279,14 +281,19 @@ class Store:
             yield
 
     @contextmanager
-    def write_transaction(self) -> Iterator[None]:
+    def write_transaction(self, form_token: Optional[str] = None) -> Iterator[None]:
         """
         Save everything done in the block together, or nothing if it raises an error.
 
         The write lock is taken first, so no other program can change what the block
         has checked before it saves. Transactions can't be nested.
+
+        A form's one-time token is recorded with the changes, so it can still be used if they
+        fail. If it was recorded before, this raises AlreadySavedError without running the block.
         """
         with self._transaction("BEGIN IMMEDIATE"):
+            if form_token is not None:
+                self._use_form_token(form_token)
             yield
 
     @contextmanager
@@ -317,6 +324,29 @@ class Store:
                     "Nothing was saved. Try again in a moment"
                 ) from e
             raise DatabaseError(f"Could not use the database {self.path}: {e}") from e
+
+    # ── one-time form tokens ──────────────────────────────────────────────────
+
+    def check_form_token(self, token: str) -> None:
+        """Raise AlreadySavedError if a form with this token was saved."""
+        if self._execute("SELECT 1 FROM used_form_tokens WHERE token = ?", token):
+            raise AlreadySavedError(
+                "This form was already saved, so it wasn't saved again. "
+                "If you changed it since then, those changes weren't saved"
+            )
+
+    def _use_form_token(self, token: str) -> None:
+        self.check_form_token(token)
+        now = datetime.now()
+        self._execute(
+            "INSERT INTO used_form_tokens (token, used_at) VALUES (?, ?)",
+            token,
+            now.isoformat(timespec="seconds"),
+        )
+        self._execute(
+            "DELETE FROM used_form_tokens WHERE used_at < ?",
+            (now - FORM_TOKENS_KEPT).isoformat(timespec="seconds"),
+        )
 
     def _find(self, select: str, row_id: int) -> Optional[Expense]:
         if abs(row_id) > MAX_INTEGER:

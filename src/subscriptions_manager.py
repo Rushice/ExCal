@@ -6,7 +6,7 @@ from typing import List
 from amount import validate_amount
 from category_manager import CategoryManager
 from datetime_parser import parse_datetime
-from errors import ExCalError
+from errors import NotFoundError
 from expense import Expense
 from store import Store
 
@@ -69,5 +69,5 @@ class SubscriptionsManager:
     def _find(self, subscription_id: int) -> Expense:
         subscription = self.store.find_subscription(subscription_id)
         if subscription is None:
-            raise ExCalError(f"Subscription with ID {subscription_id} does not exist.")
+            raise NotFoundError(f"Subscription with ID {subscription_id} does not exist.")
         return subscription
