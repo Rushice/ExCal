@@ -1,6 +1,7 @@
 """The warning on every page when backups have stopped reaching the owner's PC."""
 
 import pytest
+from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.usefixtures("fixed_now")  # Midnight UTC at the start of 2024-03-15
 
@@ -71,3 +72,25 @@ def test_other_hosts_are_told_nothing_about_backups(record_fetch, client):
     response = client.get("/", headers={"Host": "evil.example"})
     assert response.status_code == 400
     assert "backup" not in response.text
+
+
+def test_replies_to_forms_leave_the_warning_to_the_page(record_fetch, client, submit):
+    record_fetch()
+    page = client.get("/").text
+    assert "no recorded backup" in page
+    for amount, status in (("abc", 422), ("4000", 200)):
+        response = submit(page, "set-salary", amount=amount)
+        assert response.status_code == status
+        assert "backup" not in response.text
+
+
+def test_an_unexpected_problem_with_the_config_still_gets_a_page(client, monkeypatch):
+    def fail(self):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr("config.Config._load_config", fail)
+    browser = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    response = browser.get("/")
+    assert response.status_code == 500
+    assert "ExCal ran into an unexpected problem" in response.text
+    assert response.headers["cache-control"] == "no-store"

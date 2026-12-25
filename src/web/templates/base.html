@@ -9,6 +9,17 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/style.css">
+  {# Show the app's errors, which htmx would ignore, and add nothing that the security policy blocks #}
+  <meta name="htmx-config" content='{
+    "responseHandling": [{"code": "204", "swap": false}, {"code": "[45]..", "swap": true, "error": true}, {"code": "...", "swap": true}],
+    "timeout": 20000,
+    "historyCacheSize": 0,
+    "includeIndicatorStyles": false,
+    "allowEval": false,
+    "allowScriptTags": false
+  }'>
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
   <script src="/static/register.js" defer></script>
 </head>
 <body>
@@ -18,9 +29,13 @@
     {% set active_page = active_page | default("") %}
     <nav class="pages" aria-label="Pages">
       <a href="/" {% if active_page == "month" %}aria-current="page"{% endif %}>Month</a>
+      <a href="/summary" {% if active_page == "summary" %}aria-current="page"{% endif %}>Summary</a>
+      <a href="/subscriptions" {% if active_page == "subscriptions" %}aria-current="page"{% endif %}>Subscriptions</a>
+      <a href="/piggybank" {% if active_page == "piggy_bank" %}aria-current="page"{% endif %}>Piggy bank</a>
     </nav>
   </header>
-  <main>
+  {# One change at a time, for every form: a reply can replace what another one is for #}
+  <main hx-sync="this:drop" hx-disabled-elt="main button">
     {% if backup_warning %}
     <p class="warning"><strong>Warning:</strong> {{ backup_warning }}</p>
     {% endif %}

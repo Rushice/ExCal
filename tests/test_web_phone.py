@@ -75,6 +75,7 @@ def test_only_static_files_are_cached(tracker, client):
     tracker.add_expense(5, "Food", "secret")
     files = cached_files(client)
     assert {"/static/offline.html", "/static/style.css", "/static/icon-192.png"} <= set(files)
+    assert {"/static/htmx.min.js", "/static/app.js"} <= set(files)
     for file in files:
         assert file.startswith("/static/")
         response = client.get(file)

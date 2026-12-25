@@ -1,0 +1,25 @@
+{# On success this form is replaced by a new one, and if refused by itself with what was typed #}
+{% set address = "/expenses?" ~ shown.query %}
+{# The method and action still save it, with a plainer reply, if htmx didn't load #}
+<form id="add-expense" class="card" method="post" action="{{ address }}" hx-post="{{ address }}"
+      hx-swap="outerHTML">
+  <input type="hidden" name="token" value="{{ form.token }}" autocomplete="off">
+  <div class="fields">
+    <label>Amount
+      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+    </label>
+    <label>Date
+      <input type="date" name="date" value="{{ form.date }}" autocomplete="off" required
+             {%- if is_new_form %} data-today-in="{{ shown.month }}"{% endif %}>
+    </label>
+    <label class="wide">Description
+      <input name="description" value="{{ form.description }}" required>
+    </label>
+  </div>
+  {% include "_category_choices.html" %}
+  <div class="choices">
+    <label><input type="checkbox" name="from_piggy_bank" value="true" {%- if form.from_piggy_bank %} checked{% endif %}> Pay from piggy bank</label>
+  </div>
+  <button>Add expense</button>
+  <div class="messages">{% include "_messages.html" %}</div>
+</form>

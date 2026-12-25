@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import List, Optional
 
 from expense import Expense
+from periods import Period
 
 
 @dataclass
@@ -76,6 +77,18 @@ class MonthView:
 
 
 @dataclass
+class PiggyBankView:
+    """The balance now, and what one month has deposited so far. Months are given as YYYY-MM."""
+
+    month: str
+    # The months beside it, or None if ExCal can't use them
+    previous: Optional[str]
+    next: Optional[str]
+    balance: float
+    deposited: float
+
+
+@dataclass
 class BreakdownLine:
     name: str
     amount: float
@@ -144,3 +157,14 @@ class Summary:
     @property
     def is_empty(self) -> bool:
         return not self.brackets
+
+
+@dataclass
+class SummaryView:
+    """A summary, and where to go from it."""
+
+    period: Period
+    # The months or years beside it as YYYY-MM or YYYY, or None if ExCal can't use them
+    previous: Optional[str]
+    next: Optional[str]
+    summary: Summary

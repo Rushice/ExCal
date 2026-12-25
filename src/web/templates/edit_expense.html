@@ -1,0 +1,48 @@
+{# A refused change only replaces .messages, so what was typed stays. The list replaces both on success #}
+{% set address = "/expenses/" ~ expense.id ~ "?" ~ shown.query %}
+{# Without htmx, the method and action get an error page #}
+<fieldset class="changes" id="change-expense-{{ expense.id }}">
+  <form id="edit-expense-{{ expense.id }}" method="post" action="{{ address }}" hx-patch="{{ address }}"
+        hx-target="#list-messages" hx-disabled-elt="main button, closest fieldset" autocomplete="off">
+    {# Only what differs from these is changed. Text fields, as hidden ones would keep line breaks #}
+    <div hidden>
+      <input name="old_amount" value="{{ "%.2f" | format(expense.amount) }}">
+      <input name="old_category" value="{{ expense.category }}">
+      <input name="old_description" value="{{ expense.description }}">
+      <input name="old_date" value="{{ expense.date }}">
+    </div>
+    <div class="fields">
+      <label>Amount
+        <input name="amount" value="{{ "%.2f" | format(expense.amount) }}" inputmode="decimal" required>
+      </label>
+      <label>Date
+        <input type="date" name="date" value="{{ expense.date }}" required>
+      </label>
+      <label class="wide">Description
+        <input name="description" value="{{ expense.description }}">
+      </label>
+      <label class="wide">Category
+        <select name="category">
+          {% if expense.category not in categories.values() | sum(start=[]) %}
+          <option value="{{ expense.category }}" selected>{{ expense.category }} (not in config)</option>
+          {% endif %}
+          {% for bracket, names in categories.items() if names %}
+          <optgroup label="{{ bracket }}">
+            {% for name in names %}
+            <option value="{{ name }}" {%- if name == expense.category %} selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <button>Save changes</button>
+    <div class="messages"></div>
+  </form>
+  <form id="delete-expense-{{ expense.id }}" method="post" action="{{ address }}" hx-delete="{{ address }}"
+        hx-target="#list-messages" hx-disabled-elt="main button, closest fieldset"
+        hx-confirm="Delete {{ expense.description or "this expense" }} for {{ expense.amount | money }}?">
+    <button class="danger">Delete</button>
+    <div class="messages"></div>
+  </form>
+</fieldset>

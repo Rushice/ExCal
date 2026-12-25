@@ -8,20 +8,30 @@ from amount import format_money, validate_amount
 from category_manager import CategoryManager, match_name
 from config import Config
 from datetime_parser import parse_datetime
-from errors import ExCalError, warnings_kept
+from errors import ExCalError, NotFoundError, warnings_kept
 from expense import Expense
 from periods import (
     month_key,
     months_between,
     parse_month_key,
     parse_month_start,
+    parse_period_key,
     parse_year,
     saved_months_between,
     shift_month,
 )
 from piggy_bank import PiggyBank
 from reports import ReportPeriod, missing_month_warnings, missing_salary_warning, summarise
-from results import AmountChange, Deposit, ExpenseList, MonthSalary, MonthView, Summary
+from results import (
+    AmountChange,
+    Deposit,
+    ExpenseList,
+    MonthSalary,
+    MonthView,
+    PiggyBankView,
+    Summary,
+    SummaryView,
+)
 from store import Store
 from subscriptions_manager import SubscriptionsManager
 
@@ -92,6 +102,7 @@ class ExpenseTracker:
         description: str,
         date: Optional[str] = None,
         from_piggy_bank: bool = False,
+        form_token: Optional[str] = None,
     ) -> Expense:
         day = datetime.now() if date is None else parse_datetime(date)
         expense = Expense(
@@ -101,7 +112,7 @@ class ExpenseTracker:
             date=day.strftime("%Y-%m-%d"),
             from_piggy_bank=from_piggy_bank,
         )
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             if from_piggy_bank:
                 self.piggy_bank.check_purchase(expense)
             self._ensure_saved(day)
@@ -153,7 +164,7 @@ class ExpenseTracker:
     def _find_expense(self, expense_id: int) -> Expense:
         expense = self.store.find_expense(expense_id)
         if expense is None:
-            raise ExCalError(f"No expense with ID {expense_id}")
+            raise NotFoundError(f"No expense with ID {expense_id}")
         return expense
 
     def view_all_expenses(
@@ -173,7 +184,10 @@ class ExpenseTracker:
                 raise ExCalError("Use either --from/--to or -y/-m, not both")
             else:
                 period = self._date_range(from_date, to_date)
-            return self._list_expenses(period, categories, sort, reverse)
+            with warnings_kept(period.warnings):
+                expenses = [e for m in period.months for e in self.get_expenses(m)]
+                wanted = self._match_categories(categories or [], expenses)
+                return self._list_expenses(period, expenses, wanted, sort, reverse)
 
     def view_month(
         self,
@@ -191,9 +205,10 @@ class ExpenseTracker:
         with self.store.read_transaction():
             period = self._month_period(target)
             is_saved = bool(period.months)
-            expenses = self._list_expenses(period, categories, sort, reverse)
             in_month = self.get_expenses(target)
-            chosen = self._match_categories(categories or [], in_month)
+            with warnings_kept(period.warnings):
+                wanted = self._match_categories(categories or [], in_month)
+                expenses = self._list_expenses(period, in_month, wanted, sort, reverse)
             coming = [] if is_saved else self._new_charges(target)
             salary = self.get_salary(target)
 
@@ -208,38 +223,38 @@ class ExpenseTracker:
             salary=salary,
             coming_subscriptions=coming,
             category_choices=choices,
-            chosen_categories=[name for name in choices if name.casefold() in chosen],
+            chosen_categories=[name for name in choices if name.casefold() in wanted],
         )
 
     def _list_expenses(
         self,
         period: ReportPeriod,
-        categories: Optional[List[str]],
+        expenses: List[Expense],
+        wanted: Set[str],
         sort: Optional[str],
         reverse: bool,
     ) -> ExpenseList:
-        """Choose and sort the period's expenses. Call it in a transaction."""
+        """
+        Choose and sort the period's expenses, which are those in all of its months.
+
+        The wanted categories come from _match_categories, and none means all of them.
+        Call it in the transaction that read the expenses.
+        """
         first, last = period.first, period.last
-        filtered = bool(categories) or first is not None
-        with warnings_kept(period.warnings):
-            rows = [e for m in period.months for e in self.get_expenses(m)]
+        filtered = bool(wanted) or first is not None
+        rows = [e for e in expenses if not wanted or e.category.casefold() in wanted]
+        if first is not None:
+            rows = [e for e in rows if e.date >= first]
+        if last is not None:
+            rows = [e for e in rows if e.date <= last]
 
-            if categories:
-                wanted = self._match_categories(categories, rows)
-                rows = [e for e in rows if e.category.casefold() in wanted]
-            if first is not None:
-                rows = [e for e in rows if e.date >= first]
-            if last is not None:
-                rows = [e for e in rows if e.date <= last]
+        if sort is not None:
+            rows.sort(key=SORT_KEYS[sort], reverse=reverse)
+        elif reverse:
+            rows.reverse()
 
-            if sort is not None:
-                rows.sort(key=SORT_KEYS[sort], reverse=reverse)
-            elif reverse:
-                rows.reverse()
-
-            # Deposits are a monthly total with no date or category, so filters can't
-            # pick them
-            deposited = 0 if filtered else sum(self.get_deposits(m) for m in period.months)
+        # Deposits are a monthly total with no date or category, so filters can't pick them
+        deposited = 0 if filtered else sum(self.get_deposits(m) for m in period.months)
         return ExpenseList(rows, filtered, deposited, period.warnings)
 
     def set_salary(
@@ -260,7 +275,11 @@ class ExpenseTracker:
         return MonthSalary(month_key(target), self.get_salary(target))
 
     def deposit(
-        self, amount: float, year: Optional[str] = None, month: Optional[str] = None
+        self,
+        amount: float,
+        year: Optional[str] = None,
+        month: Optional[str] = None,
+        form_token: Optional[str] = None,
     ) -> Deposit:
         """
         Add to the month's deposits and the balance. A negative amount takes a
@@ -272,7 +291,7 @@ class ExpenseTracker:
         target = parse_month_start(year, month)
         key = month_key(target)
 
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             old_total = self.store.get_deposits(key)
             new_total = round(old_total + amount, 2)
             if new_total < 0:
@@ -299,6 +318,25 @@ class ExpenseTracker:
             self.store.set_deposits(key, amount)
             self.piggy_bank.adjust(amount - old_total)
         return AmountChange(old_total, amount, key)
+
+    def view_piggy_bank(self, month: Optional[str] = None) -> PiggyBankView:
+        """
+        Return the balance and a month's deposits, as they are at one moment.
+
+        The month is given as YYYY-MM, and is the current one by default.
+        """
+        target = parse_month_key(month)
+        with self.store.read_transaction():
+            balance = self.piggy_bank.balance
+            deposited = self.get_deposits(target)
+        previous, following = shift_month(target, -1), shift_month(target, 1)
+        return PiggyBankView(
+            month=month_key(target),
+            previous=previous and month_key(previous),
+            next=following and month_key(following),
+            balance=balance,
+            deposited=deposited,
+        )
 
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> Summary:
         with self.store.read_transaction():
@@ -328,6 +366,19 @@ class ExpenseTracker:
                     self.category_manager,
                     self.piggy_bank.balance,
                 )
+
+    def view_period_summary(self, period: str) -> SummaryView:
+        """Return the summary of a month given as YYYY-MM, or a year given as YYYY."""
+        target = parse_period_key(period)
+        month = None if target.month is None else str(target.month)
+        summary = self.view_summary(str(target.year), month)
+        previous, following = target.shift(-1), target.shift(1)
+        return SummaryView(
+            period=target,
+            previous=previous and previous.key,
+            next=following and following.key,
+            summary=summary,
+        )
 
     # ── choosing what to report on ────────────────────────────────────────────
 

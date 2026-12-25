@@ -2,9 +2,6 @@
 {% block title %}Error{% endblock %}
 {% block content %}
 <h1>Something went wrong</h1>
-{% with warnings = warnings | default([]) %}{% include "_warnings.html" %}{% endwith %}
-{% for message in messages %}
-<p class="error">{{ message }}</p>
-{% endfor %}
+{% include "_errors.html" %}
 <p><a class="button" href="/">Go to this month</a></p>
 {% endblock %}

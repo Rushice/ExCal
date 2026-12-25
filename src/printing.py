@@ -41,18 +41,30 @@ def upgraded_database_message(path: Path, backup: Path) -> str:
 # ── expenses ──────────────────────────────────────────────────────────────────
 
 
-def print_added_expense(expense: Expense) -> None:
+def added_expense_message(expense: Expense) -> str:
     paid_from = ", paid from the piggy bank" if expense.from_piggy_bank else ""
-    print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid_from}")
+    return f"✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid_from}"
+
+
+def print_added_expense(expense: Expense) -> None:
+    print(f"\n{added_expense_message(expense)}")
+
+
+def edited_expense_message() -> str:
+    return "✓ Expense updated"
 
 
 def print_edited_expense(expense: Expense) -> None:
-    print("✓ Expense updated:")
+    print(f"{edited_expense_message()}:")
     _print_expense_line(expense)
 
 
+def deleted_expense_message() -> str:
+    return "✓ Expense deleted successfully!"
+
+
 def print_deleted_expense() -> None:
-    print("✓ Expense deleted successfully!")
+    print(deleted_expense_message())
 
 
 def print_expense_list(expenses: ExpenseList) -> None:
@@ -99,8 +111,12 @@ def print_salary(salary: MonthSalary) -> None:
     print(f"\nSalary for {salary.month}: {format_money(salary.amount)}")
 
 
+def salary_change_message(change: AmountChange) -> str:
+    return f"✓ Salary set {_from_to(change)} for {change.month}"
+
+
 def print_salary_change(change: AmountChange) -> None:
-    print(f"✓ Salary set {_from_to(change)} for {change.month}")
+    print(salary_change_message(change))
 
 
 def print_summary(summary: Summary) -> None:
@@ -162,13 +178,19 @@ def print_subscriptions(subscriptions: List[Expense]) -> None:
         _print_expense_line(subscription)
 
 
-def print_subscription_change(
+def subscription_change_message(
     action: Literal["Added", "Updated", "Deleted"], subscription: Expense
-) -> None:
-    print(
+) -> str:
+    return (
         f"✓ {action} subscription {subscription.description}: {format_money(subscription.amount)} "
         f"in {subscription.category}, starting {subscription.date}"
     )
+
+
+def print_subscription_change(
+    action: Literal["Added", "Updated", "Deleted"], subscription: Expense
+) -> None:
+    print(subscription_change_message(action, subscription))
 
 
 # ── piggy bank ────────────────────────────────────────────────────────────────
@@ -178,23 +200,35 @@ def print_balance(balance: float) -> None:
     print(f"Piggy bank balance: {format_money(balance)}")
 
 
+def balance_change_message(change: AmountChange) -> str:
+    return f"✓ Piggy bank balance set {_from_to(change)}"
+
+
 def print_balance_change(change: AmountChange) -> None:
-    print(f"✓ Piggy bank balance set {_from_to(change)}")
+    print(balance_change_message(change))
 
 
-def print_deposit(deposit: Deposit) -> None:
+def deposit_message(deposit: Deposit) -> str:
     if deposit.amount > 0:
         done = f"Deposited {format_money(deposit.amount)} into"
     else:
         done = f"Took {format_money(-deposit.amount)} out of"
-    print(
+    return (
         f"✓ {done} the piggy bank for {deposit.month}. "
         f"Deposited this month: {format_money(deposit.month_total)}"
     )
 
 
+def print_deposit(deposit: Deposit) -> None:
+    print(deposit_message(deposit))
+
+
+def deposits_change_message(change: AmountChange) -> str:
+    return f"✓ Deposits set {_from_to(change)} for {change.month}"
+
+
 def print_deposits_change(change: AmountChange) -> None:
-    print(f"✓ Deposits set {_from_to(change)} for {change.month}")
+    print(deposits_change_message(change))
 
 
 def _from_to(change: AmountChange) -> str:

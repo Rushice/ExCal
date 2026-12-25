@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 import config
 import store
@@ -57,12 +58,70 @@ def test_a_second_host_is_refused(client):
     assert client.get("/", headers=headers).status_code == 400
 
 
+CHANGES = ["POST", "PUT", "PATCH", "DELETE"]
+
+
+@pytest.mark.parametrize("method", CHANGES)
+@pytest.mark.parametrize(
+    "host, origin",
+    [
+        ("localhost:8000", "http://localhost:8000"),
+        ("LOCALHOST", "http://localhost"),
+        # HTTPS ends at Tailscale, so the server can't know the scheme
+        ("box.tail1234.ts.net", "https://box.tail1234.ts.net"),
+    ],
+)
+def test_changes_from_the_apps_own_pages_are_let_through(client, method, host, origin):
+    headers = {"Host": host, "Origin": origin}
+    assert client.request(method, "/nowhere", headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize("method", CHANGES)
+@pytest.mark.parametrize(
+    "origin",
+    [
+        None,
+        "null",
+        "",
+        "http://evil.example",
+        "http://localhost",
+        "http://localhost:9000",
+        "http://127.0.0.1:8000",
+        "http://localhost:8000.evil.example",
+        "http://evil.example/localhost:8000",
+        "http://evil.example@localhost:8000",
+        "localhost:8000",
+    ],
+)
+def test_changes_from_elsewhere_are_refused(client, method, origin):
+    del client.headers["Origin"]
+    headers = {"Host": "localhost:8000"} | ({} if origin is None else {"Origin": origin})
+    response = client.request(method, "/expenses", headers=headers)
+    assert response.status_code == 403
+    assert "only accepts changes from its own pages" in response.text
+
+
+def test_a_second_origin_is_refused(client):
+    del client.headers["Origin"]
+    headers = [("Origin", "http://localhost"), ("Origin", "http://evil.example")]
+    assert client.post("/expenses", headers=headers).status_code == 403
+
+
+def test_viewing_needs_no_origin(client):
+    del client.headers["Origin"]
+    assert client.get("/").status_code == 200
+    assert client.get("/", headers={"Origin": "null"}).status_code == 200
+
+
 # ── headers and files ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("address", ["/", "/month/2024-13", "/nowhere"])
+@pytest.mark.parametrize("address", ["/", "/subscriptions", "/piggybank", "/month/2024-13", "/nowhere"])
 def test_pages_are_never_stored_or_framed(client, address):
-    headers = client.get(address).headers
+    check_page_headers(client.get(address).headers)
+
+
+def check_page_headers(headers):
     assert headers["cache-control"] == "no-store"
     assert headers["x-frame-options"] == "DENY"
     policy = headers["content-security-policy"]
@@ -80,7 +139,8 @@ def test_pages_load_everything_from_the_app(tracker, client):
         response = client.get(file)
         assert response.status_code == 200
         # The name that marks a file as SVG looks like an address, but is never loaded
-        assert "//" not in response.text.replace("http://www.w3.org/2000/svg", "")
+        text = response.text.replace("http://www.w3.org/2000/svg", "")
+        assert not re.search(r"""(https?:|["'`(])//""", text)
 
 
 def test_there_are_no_generated_api_pages(client):
@@ -108,6 +168,13 @@ def test_an_unusable_database_gets_a_readable_page(read_page, database):
     )
 
 
+def test_a_failed_upgrade_gets_a_readable_page(read_page, version_1_database, monkeypatch):
+    monkeypatch.setattr(store, "STEPS", (store.STEPS[0], ("INSERT INTO nowhere VALUES (1)",)))
+    assert f"Could not upgrade the database {version_1_database}, so it was left as it was" in (
+        read_page("/", status=500)
+    )
+
+
 def test_a_busy_database_gets_a_readable_page(tracker, read_page, database, monkeypatch):
     tracker.store.close()
     monkeypatch.setattr(store, "BUSY_TIMEOUT", 0.05)
@@ -116,6 +183,45 @@ def test_a_busy_database_gets_a_readable_page(tracker, read_page, database, monk
         other.execute("BEGIN EXCLUSIVE")
         assert f"The database {database} is busy" in read_page("/", status=503)
     read_page("/")
+
+
+@pytest.fixture
+def broken_expense(tracker, database):
+    """Someone has put a date that can't be read into the database by hand."""
+    tracker.add_expense(5, "Food", "lunch")
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute("UPDATE expenses SET date = 'soonish'")
+        connection.commit()
+
+
+def test_an_unexpected_error_gets_a_readable_page(broken_expense, client):
+    # As a browser sees it. By default, the test client raises the error instead
+    browser = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    response = browser.get("/")
+    assert response.status_code == 500
+    assert "Something went wrong" in response.text and "log" in response.text
+    for detail in ("soonish", "ValueError", "Traceback"):
+        assert detail not in response.text
+    check_page_headers(response.headers)
+
+
+def test_an_unexpected_error_during_a_change_is_shown_beside_the_form(
+    fixed_now, broken_expense, client
+):
+    headers = {"Origin": "http://localhost", "HX-Request": "true"}
+    browser = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    form = {"token": "t" * 20, "amount": "5", "category": "Food", "date": "2024-03-04"}
+    response = browser.post("/expenses?month=2024-03", data=form, headers=headers)
+    assert response.status_code == 500
+    assert "unexpected problem" in response.text and "<html" not in response.text
+    assert response.headers["hx-retarget"] == "find .messages"
+    assert response.headers["x-excal"] == "1"  # Without it, app.js would say that ExCal didn't answer
+    check_page_headers(response.headers)
+
+
+def test_an_unexpected_error_still_reaches_the_server_to_be_logged(broken_expense, client):
+    with pytest.raises(ValueError, match="soonish"):
+        client.get("/")
 
 
 # ── starting the server ───────────────────────────────────────────────────────
@@ -155,6 +261,16 @@ def test_creating_the_database_is_logged_at_startup(start, database, caplog):
     start()
     assert database.exists()
     assert f"Creating database {database}" in caplog.messages
+
+
+def test_upgrading_the_database_is_logged_at_startup(start, version_1_database, fixed_now, caplog):
+    caplog.set_level(logging.INFO)
+    start()
+    copy = version_1_database.with_name("excal-v1-2024-03-15.db")
+    assert copy.exists()
+    assert (
+        f"Upgraded the database {version_1_database}. A copy from before the upgrade is at {copy}"
+    ) in caplog.messages
 
 
 @pytest.mark.parametrize("text", ["database = ''", "database = 'config.toml/x.db'"])

@@ -14,7 +14,7 @@
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - All your data in one SQLite database file
 - Interactive mode for running several commands in a row
-- An optional web app for viewing your months in a browser, which you can run at home with daily backups
+- An optional web app for viewing your months, summaries, subscriptions and piggy bank, and changing them, in a browser, which you can run at home with daily backups
 
 ## Installation
 
@@ -134,7 +134,7 @@ excal> exit
 
 ### Web app
 
-The web app shows your months in a browser, from the same database as the command line. It is only for viewing: use the commands above to change anything. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
+The web app shows your months, summaries, subscriptions and piggy bank in a browser, from the same database as the command line. You can also add, edit and delete expenses and subscriptions, set salaries and manage the piggy bank in it. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
 
 ```bash
 uv sync --extra web
@@ -144,11 +144,21 @@ uv run --extra web src/serve.py
 Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the terminal to stop the server.
 
 - It opens on the current month, with its expenses, totals, salary and deposits. Use the arrows or the month box to see another month.
+- To add an expense, fill in the form at the top of the month. The date starts as today on your device's clock, or blank if you are looking at another month. If the date is in another month than the one shown, the expense goes there and the page tells you.
+- To edit or delete an expense, tap it in the list. The rules are the same as for `edit` and `delete`: an expense can keep a category that is no longer in `config.toml`, and one moved to another month leaves the list, with a message saying where it went. Only the details you change in the form are saved, so changes made to the others on another device are kept. Deleting asks you to confirm first.
+- To set a month's salary, open **Set salary** on its page or its summary.
+- If the connection drops while saving, what you typed stays in the form. Send it again: a new expense, subscription or deposit is only added once, even if the first try did reach ExCal.
 - **Filter and sort** does what `view -c`, `-s` and `-r` do. The choices are kept in the address, so you can bookmark them.
 - A month that isn't saved shows the subscriptions that will be added to it. Looking at a month never saves it.
+- **Summary** shows what `excal summary` does, for a month or a whole year. Each month's page links to its summary, and a month's summary links to its year. Looking at a summary never saves a month either.
+- **Subscriptions** lists every subscription with its start date, as `subscriptions` does. Open **Add a subscription** to add one, or **Edit or delete** under one to change it. Months already saved don't change. If a subscription's category is no longer in your config, choose another one to save changes to it.
+- **Piggy bank** shows the balance, as `piggybank` does, and what you have deposited this month. Use the arrows or the month box for another month's deposits.
+- To deposit, enter an amount on the piggy bank page. To take a mistaken deposit back out, enter its amount and tick **Take this back out**, or enter a negative amount. You can also overwrite the month's deposits or the balance there, as `piggybank deposits set` and `piggybank set` do.
 - Every page shows what is saved at that moment, so reload it to see changes made from the command line.
 
-There is no login, so the server only accepts connections from the computer it runs on. This can't be changed. To open it from your phone, see [Running it at home](#running-it-at-home).
+There is no login, so the server only accepts connections from the computer it runs on. This can't be changed. It also refuses changes sent by other websites open in your browser. To open it from your phone, see [Running it at home](#running-it-at-home).
+
+The web app includes [htmx](https://htmx.org), under the [Zero-Clause BSD licence](src/web/static/htmx.LICENSE.txt).
 
 #### On your phone
 

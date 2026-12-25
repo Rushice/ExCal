@@ -1,0 +1,34 @@
+{# The part of the subscriptions page that depends on what is saved. Replies to changes replace it #}
+<section id="subscription-list" {%- if replaces_figures is defined %} hx-swap-oob="true"{% endif %}>
+  {% if subscriptions %}
+  <ul class="rows full-dates">
+    {% for subscription, form in subscriptions %}
+    {% set subscription_id = subscription.id %}
+    <li>
+      <span class="description">{{ subscription.description }}</span>
+      <span class="amount">{{ subscription.amount | money }}</span>
+      <time datetime="{{ subscription.date }}">From {{ subscription.date | full_date }}</time>
+      <span class="category">{{ subscription.category }}</span>
+      <details>
+        <summary aria-label="Edit or delete {{ subscription.description }}">Edit or delete</summary>
+        <fieldset class="changes" id="change-subscription-{{ subscription.id }}">
+          {% if subscription.category not in (categories.values() | sum(start=[])) %}
+          <p class="warning">{{ subscription.category }} is no longer in your config. Choose another category to save changes.</p>
+          {% endif %}
+          {% include "edit_subscription.html" %}
+          <form id="delete-subscription-{{ subscription.id }}" method="post" action="/subscriptions/{{ subscription.id }}"
+                hx-delete="/subscriptions/{{ subscription.id }}"
+                hx-target="#list-messages" hx-disabled-elt="main button, closest fieldset"
+                hx-confirm="Delete {{ subscription.description }}? Months already saved keep it.">
+            <button class="danger">Delete subscription</button>
+            <div class="messages"></div>
+          </form>
+        </fieldset>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No subscriptions yet.</p>
+  {% endif %}
+</section>

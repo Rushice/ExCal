@@ -1,6 +1,6 @@
-{# The part of the month page that depends on what is saved #}
+{# The part of the month page that depends on what is saved. Replies to changes replace it #}
 {% set expenses = view.expenses %}
-<section id="month-expenses">
+<section id="month-expenses" {%- if replaces_figures is defined %} hx-swap-oob="true"{% endif %}>
   {% with warnings = expenses.warnings %}{% include "_warnings.html" %}{% endwith %}
 
   <dl class="figures">
@@ -20,9 +20,9 @@
   {# Closed even when in use, so that the list isn't pushed off a phone's screen #}
   <details class="filter">
     <summary>
-      {% if expenses.filtered or sort or reverse %}
+      {% if expenses.filtered or shown.sort or shown.reverse %}
       Showing {{ view.chosen_categories | join(", ") or "all categories" }}
-      by {{ sort or "order added" }}{{ ", reversed" if reverse }}
+      by {{ shown.sort or "order added" }}{{ ", reversed" if shown.reverse }}
       {% else %}
       Filter and sort
       {% endif %}
@@ -38,12 +38,12 @@
         <select name="sort">
           <option value="">order added</option>
           {% for key in sort_choices %}
-          <option value="{{ key }}" {%- if key == sort %} selected{% endif %}>{{ key }}</option>
+          <option value="{{ key }}" {%- if key == shown.sort %} selected{% endif %}>{{ key }}</option>
           {% endfor %}
         </select>
       </label>
       <div class="choices">
-        <label><input type="checkbox" name="reverse" value="true" {%- if reverse %} checked{% endif %}> Reverse order</label>
+        <label><input type="checkbox" name="reverse" value="true" {%- if shown.reverse %} checked{% endif %}> Reverse order</label>
       </div>
       <button>Apply</button>
       <a class="button" href="/month/{{ view.month }}">Clear</a>

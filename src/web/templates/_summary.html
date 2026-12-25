@@ -1,0 +1,51 @@
+{% with warnings = summary.warnings %}{% include "_warnings.html" %}{% endwith %}
+
+{% if summary.is_empty %}
+<p>No expenses recorded for {{ name }}.</p>
+{% else %}
+<dl class="figures">
+  <div class="main"><dt>Total Expenses</dt> <dd>{{ summary.total | money }}</dd></div>
+  <div><dt>Salary</dt> <dd>{{ summary.salary | money }}</dd></div>
+  <div><dt>Remaining Budget</dt> <dd>{{ summary.remaining | money }}</dd></div>
+</dl>
+
+<table class="breakdown">
+  <thead>
+    <tr>
+      <th scope="col">Category</th>
+      <th scope="col">Amount</th>
+      <th scope="col">{{ "% of salary" if summary.has_goals else "% of expenses" }}</th>
+    </tr>
+  </thead>
+  {% for bracket in summary.brackets %}
+  <tbody>
+    <tr class="bracket">
+      <th scope="rowgroup">{{ bracket.name }}
+        {% if bracket.goal %}
+        <span class="goal">Goal {{ "{:g}%".format(bracket.goal.percent) }}:
+          {% if bracket.goal.difference %}{{ bracket.goal.difference | money }} {% endif %}{{ bracket.goal.verdict }}</span>
+        {% endif %}
+      </th>
+      <td>{{ bracket.amount | money }}</td>
+      <td>{{ "{:.1%}".format(bracket.share) }}</td>
+    </tr>
+    {% for line in bracket.lines %}
+    <tr>
+      <th scope="row">{{ line.name }}</th>
+      <td>{{ line.amount | money }}</td>
+      <td>{{ "{:.1%}".format(line.share) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
+
+{% if summary.piggy_bank %}
+<h2>Piggy bank</h2>
+<dl class="figures">
+  <div><dt>Deposited</dt> <dd>{{ summary.piggy_bank.deposited | money }}</dd></div>
+  <div><dt>Spent</dt> <dd>{{ summary.piggy_bank.spent | money }}</dd></div>
+  <div><dt>Balance</dt> <dd>{{ summary.piggy_bank.balance | money }}</dd></div>
+</dl>
+{% endif %}
+{% endif %}

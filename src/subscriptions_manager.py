@@ -1,12 +1,12 @@
 from calendar import monthrange
 from dataclasses import replace
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from amount import validate_amount
 from category_manager import CategoryManager
 from datetime_parser import parse_datetime
-from errors import ExCalError
+from errors import NotFoundError
 from expense import Expense
 from store import Store
 
@@ -36,9 +36,16 @@ class SubscriptionsManager:
                 charges.append(replace(sub, id=None, date=date))
         return charges
 
-    def add_subscription(self, amount: float, category: str, description: str, date: str) -> Expense:
+    def add_subscription(
+        self,
+        amount: float,
+        category: str,
+        description: str,
+        date: str,
+        form_token: Optional[str] = None,
+    ) -> Expense:
         subscription = self._build(amount, category, description, date)
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             self.store.add_subscription(subscription)
         return subscription
 
@@ -69,5 +76,5 @@ class SubscriptionsManager:
     def _find(self, subscription_id: int) -> Expense:
         subscription = self.store.find_subscription(subscription_id)
         if subscription is None:
-            raise ExCalError(f"Subscription with ID {subscription_id} does not exist.")
+            raise NotFoundError(f"Subscription with ID {subscription_id} does not exist.")
         return subscription
