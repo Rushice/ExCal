@@ -150,6 +150,18 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 
 There is no login, so the server only accepts connections from the computer it runs on. This can't be changed. To open it from your phone, see [Running it at home](#running-it-at-home).
 
+#### On your phone
+
+On Android, you can add ExCal to your home screen, so that it opens full screen from its own icon:
+
+1. Open ExCal in Chrome at its `https://` address. Browsers only install apps from `https://` addresses, or from `localhost` on the same computer.
+2. Open Chrome's ⋮ menu and choose **Add to home screen**, then **Install**.
+3. Open ExCal from the new icon. It always starts on the current month.
+
+When the phone can't reach the server, ExCal shows a "No connection" page. Press **Try again** once you are back online. Only that page and the app's icons, styles and scripts are kept on the phone. Your expenses never are, so you can't see or add any without a connection. After you update ExCal, the phone gets the new files the next time you open it.
+
+In Chrome on a computer, the install button is at the end of the address bar.
+
 ## Configuration
 
 `config.toml` sets your database file and categories:
@@ -291,7 +303,7 @@ systemctl --user start excal-backup.service    # Make the first copy now
 3. On the Machines page, open the laptop's menu and choose **Disable key expiry**, or it will drop off the network after a few months.
 4. On the laptop, run `sudo tailscale serve --bg 8000`, with your own `port` if you set one. It stays on after a restart.
 
-`tailscale serve status` shows the address, such as `https://<laptop>.<tailnet>.ts.net`. Open it on your phone with Tailscale connected. It should say "tailnet only", never "Funnel on".
+`tailscale serve status` shows the address, such as `https://<laptop>.<tailnet>.ts.net`. Open it on your phone with Tailscale connected. It should say "tailnet only", never "Funnel on". You can then [add it to your home screen](#on-your-phone).
 
 ### 6. Fetch the backups to your PC
 

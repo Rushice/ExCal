@@ -1,17 +1,17 @@
-from pathlib import Path
-
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from errors import ConfigError, DatabaseBusyError, DatabaseError, ExCalError
+from web import phone
 from web.access import AccessRules
 from web.pages import month
 from web.rendering import render
 
 ROUTERS = [
     month.router,
+    phone.router,
 ]
 
 # The status for each kind of ExCalError. The closest class in this list is used
@@ -27,7 +27,7 @@ def create_app() -> FastAPI:
     # FastAPI's own API pages load scripts from other sites
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(AccessRules)
-    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
+    app.mount("/static", StaticFiles(directory=phone.STATIC))
     for router in ROUTERS:
         app.include_router(router)
 

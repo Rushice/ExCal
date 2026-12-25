@@ -13,9 +13,17 @@ from config import Config
 from errors import ConfigError
 
 
-def render(request: Request, template: str, status: int = 200, **context: object) -> Response:
+def render(
+    request: Request,
+    template: str,
+    status: int = 200,
+    media_type: str = "text/html",
+    **context: object,
+) -> Response:
     context.setdefault("backup_warning", _backup_warning())
-    return _templates.TemplateResponse(request, template, context, status_code=status)
+    return _templates.TemplateResponse(
+        request, template, context, status_code=status, media_type=media_type
+    )
 
 
 def _backup_warning() -> str | None:
