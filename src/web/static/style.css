@@ -93,6 +93,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .fields input, .fields select { display: block; width: 100%; margin-top: 0.2rem; font-size: 1rem; }
 .card > button + .messages:not(:empty), .filter form > button + .messages:not(:empty) { margin-top: 0.75rem; }
 .filter form > .fields { margin-bottom: 0.75rem; }
+.messages .cleared { visibility: hidden; }
 .messages p { margin: 0 0 0.75rem; }
 /* Above the list, and in view while scrolling through it */
 #list-messages { position: sticky; top: 0.5rem; z-index: 1; }
@@ -102,7 +103,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .bars {
   position: sticky;
   bottom: 0;
-  z-index: 2;
+  z-index: 2;  /* Above the choices that look like buttons and the list's messages, which are positioned too */
   order: 1;
   padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
@@ -145,7 +146,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .filter form { padding-bottom: 0.8rem; }
 
 .rows { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--surface); list-style: none; }
-.rows li, .rows summary {
+.rows li, .rows .editable summary {
   display: grid;
   grid-template: "description amount" auto "category date" auto / 1fr auto;
   gap: 0.1rem 1rem;
@@ -158,7 +159,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .rows .category { grid-area: category; color: var(--muted); }
 /* An expense that opens to show the forms that change it */
 .rows .editable { display: block; padding: 0; }
-.rows summary { grid-template: "description amount open" auto "category date open" auto / 1fr auto auto; cursor: pointer; }
+.rows .editable summary { grid-template: "description amount open" auto "category date open" auto / 1fr auto auto; cursor: pointer; }
 .rows .open { grid-area: open; align-self: center; color: var(--accent); font-size: 0.875rem; }
 .changes { display: grid; gap: 0.6rem; min-width: 0; margin: 0; padding: 0.2rem 0.8rem 0.8rem; border: 0; }
 .changes .messages { margin-top: 0.75rem; }
@@ -167,6 +168,15 @@ button:disabled { opacity: 0.55; cursor: default; }
 .tag { display: inline-block; padding: 0 0.5rem; border: 1px solid var(--accent); border-radius: 1rem; color: var(--accent); font-size: 0.8rem; }
 
 .links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* ── changing something in a list ── */
+
+.change { grid-column: 1 / -1; }
+.change summary { padding: 0.6rem 0; color: var(--accent); cursor: pointer; }
+.change form { margin-bottom: 0.8rem; }
+.change form > button, .filter > form > button { width: 100%; }
+.change .messages:not(:empty) { margin-top: 0.8rem; }
+#subscription-list { scroll-margin-top: 7.25rem; } /* As #list-messages on laptops */
 
 /* ── the summary's breakdown ── */
 
@@ -203,7 +213,7 @@ button:disabled { opacity: 0.55; cursor: default; }
   .pages { margin-right: auto; }
   .pages a { padding: 0.7rem 0.5rem; font-size: 1rem; }
   .rows li { grid-template: "date description category amount" auto / 4rem 1fr 9rem 8rem; align-items: baseline; }
-  .rows summary { grid-template: "date description category amount open" auto / 4rem 1fr 9rem 8rem auto; align-items: baseline; }
+  .rows .editable summary { grid-template: "date description category amount open" auto / 4rem 1fr 9rem 8rem auto; align-items: baseline; }
   .rows time { text-align: left; }
   #list-messages { top: 7.25rem; } /* Below the bars, even when they need two lines */
   .rows.full-dates li { grid-template-columns: 9rem 1fr 9rem 8rem; }

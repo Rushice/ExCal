@@ -1,0 +1,8 @@
+{% for bracket, names in categories.items() if names %}
+<fieldset class="choices buttons">
+  <legend>{{ bracket }}</legend>
+  {% for name in names %}
+  <label><input type="radio" name="category" value="{{ name }}" required {%- if name == form.category %} checked{% endif %}> {{ name }}</label>
+  {% endfor %}
+</fieldset>
+{% endfor %}

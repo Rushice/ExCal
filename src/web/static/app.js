@@ -31,9 +31,13 @@ function showUnreachable(form) {
 }
 
 document.addEventListener("htmx:beforeRequest", ({ detail }) => {
-  detail.elt.querySelector(".messages")?.replaceChildren();
   // Wherever the last change was confirmed, it may no longer be true
-  for (const confirmation of document.querySelectorAll(".messages .done")) confirmation.remove();
+  const old = document.querySelectorAll(".messages .done");
+  for (const message of [...old, ...(detail.elt.querySelector(".messages")?.children ?? [])]) {
+    // Keep its space for a moment, so that a second tap can't hit something that moved
+    message.classList.add("cleared");
+    setTimeout(() => message.remove(), 1000);
+  }
 });
 document.addEventListener("htmx:sendError", ({ detail }) => showUnreachable(detail.elt));
 document.addEventListener("htmx:timeout", ({ detail }) => showUnreachable(detail.elt));
