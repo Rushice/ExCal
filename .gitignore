@@ -15,3 +15,10 @@ expense-data/
 
 # Editor
 .vscode
+
+# Local notes and agent docs
+/.claude/
+/CLAUDE.md
+/GLOSSARY.md
+/docs/adr/
+/docs/agents/
