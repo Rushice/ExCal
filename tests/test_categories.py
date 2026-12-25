@@ -5,6 +5,7 @@ import pytest
 
 from category_manager import match_name
 from errors import ExCalError
+from printing import print_added_expense, print_expense_list
 
 NAMES = ["Food", "Transport", "Bills", "Treats", "Travel", "Others", "Eating out"]
 
@@ -48,7 +49,7 @@ def test_unclear_names_are_never_guessed(text, message):
 
 
 def test_add_saves_the_full_name_and_reports_it(tracker, capsys):
-    tracker.add_expense(5, "foo", "lunch", "2024-01-02")
+    print_added_expense(tracker.add_expense(5, "foo", "lunch", "2024-01-02"))
     assert "✓ Added $5.00 to Food" in capsys.readouterr().out
     assert tracker.get_expenses(datetime(2024, 1, 1))[0].category == "Food"
 
@@ -73,7 +74,7 @@ def test_view_filter_matches_the_same_way(tracker, capsys):
     tracker.add_expense(5, "Food", "lunch", "2024-01-02")
     tracker.add_expense(6, "Bills", "rent", "2024-01-02")
     capsys.readouterr()
-    tracker.view_all_expenses("2024", "1", categories=["foo"])
+    print_expense_list(tracker.view_all_expenses("2024", "1", categories=["foo"]))
     assert "Total Expenses: $5.00" in capsys.readouterr().out
     with pytest.raises(ExCalError, match="Did you mean Food"):
-        tracker.view_all_expenses("2024", "1", categories=["Fod"])
+        print_expense_list(tracker.view_all_expenses("2024", "1", categories=["Fod"]))

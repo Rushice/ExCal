@@ -48,11 +48,6 @@ class CategoryManager:
     def __init__(self, config: Config):
         self.categories = list(config.categories)
 
-    def print_categories(self):
-        print("Categories:")
-        for category in self.categories:
-            print(f"- {category.name} ({category.budget_bracket})")
-
     def get_category(self, category_name: str) -> Optional[Category]:
         """Look up a saved category by its exact name."""
         for category in self.categories:

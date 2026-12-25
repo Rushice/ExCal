@@ -3,6 +3,7 @@ import re
 import pytest
 
 from errors import ExCalError
+from printing import print_expense_list, print_summary
 
 pytestmark = pytest.mark.usefixtures("fixed_now")
 
@@ -21,13 +22,22 @@ def view(tracker, capsys):
 
     def run(*args, **kwargs):
         capsys.readouterr()
-        tracker.view_all_expenses(*args, **kwargs)
+        print_expense_list(tracker.view_all_expenses(*args, **kwargs))
         out = capsys.readouterr().out
         total = re.search(r"Total Expenses: \$(\S+)", out)
         rows = re.findall(r"^(\d+) .* (\S+)$", out, re.MULTILINE)
         return [(int(i), d) for i, d in rows], total and float(total[1])
 
     return run
+
+
+@pytest.fixture
+def show_reports(tracker):
+    """Functions that print the expense list and the summary of a year or month."""
+    return (
+        lambda *period: print_expense_list(tracker.view_all_expenses(*period)),
+        lambda *period: print_summary(tracker.view_summary(*period)),
+    )
 
 
 def names(result):
@@ -101,7 +111,7 @@ def test_sorting_does_not_change_what_delete_removes(view, tracker):
 
 
 def test_no_matches_message(view, tracker, capsys):
-    tracker.view_all_expenses("2024", "3", categories=["Bills"])
+    print_expense_list(tracker.view_all_expenses("2024", "3", categories=["Bills"]))
     assert "No matching expenses." in capsys.readouterr().out
 
 
@@ -117,7 +127,7 @@ def test_no_matches_message(view, tracker, capsys):
     ],
 )
 def test_date_range_warns_about_missing_months(view, tracker, capsys, from_date, to_date, expected):
-    tracker.view_all_expenses(from_date=from_date, to_date=to_date)
+    print_expense_list(tracker.view_all_expenses(from_date=from_date, to_date=to_date))
     warnings = [l for l in capsys.readouterr().out.splitlines() if l.startswith("Warning")]
     assert len(warnings) == len(expected)
     for warning, text in zip(warnings, expected):
@@ -126,7 +136,7 @@ def test_date_range_warns_about_missing_months(view, tracker, capsys, from_date,
 
 def test_missing_months_split_at_today(view, tracker, data_dir, capsys):
     (data_dir / "2024-03").unlink()
-    tracker.view_all_expenses(from_date="2024-02-01", to_date="2024-04-30")
+    print_expense_list(tracker.view_all_expenses(from_date="2024-02-01", to_date="2024-04-30"))
     out = capsys.readouterr().out
     assert "No saved data for 2024-02 to 2024-03. Skipped" in out
     assert "No saved data for 2024-04. Skipped" in out
@@ -140,21 +150,21 @@ def test_missing_months_split_at_today(view, tracker, data_dir, capsys):
         ("2025", None),
     ],
 )
-def test_year_reports_warn_about_missing_months(view, tracker, capsys, year, expected):
-    for report in (tracker.view_all_expenses, tracker.view_summary):
-        report(year)
+def test_year_reports_warn_about_missing_months(view, show_reports, capsys, year, expected):
+    for show in show_reports:
+        show(year)
         out = capsys.readouterr().out
         assert out.count("Warning") == (1 if expected else 0)
         assert expected is None or expected in out
 
 
-def test_single_month_reports_warn_when_the_month_is_not_saved(view, tracker, capsys):
-    for report in (tracker.view_all_expenses, tracker.view_summary):
-        report("2024", "2")
+def test_single_month_reports_warn_when_the_month_is_not_saved(view, show_reports, capsys):
+    for show in show_reports:
+        show("2024", "2")
         out = capsys.readouterr().out
         assert "No saved data for 2024-02. Skipped" in out
         assert "Total Expenses" not in out
-        report("2024", "3")
+        show("2024", "3")
         assert "Warning" not in capsys.readouterr().out
 
 

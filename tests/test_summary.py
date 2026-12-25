@@ -1,6 +1,7 @@
 import pytest
 
 from category import BudgetBracket, Category
+from printing import print_summary
 
 NEEDS, WANTS, SAVINGS = BudgetBracket.NEEDS, BudgetBracket.WANTS, BudgetBracket.SAVINGS
 
@@ -17,7 +18,7 @@ def summary(tracker, capsys):
 
     def run(*args):
         capsys.readouterr()
-        tracker.view_summary(*args)
+        print_summary(tracker.view_summary(*args))
         out = capsys.readouterr().out
         _, _, table = out.partition("\n---")
         # The breakdown ends at the first blank line

@@ -10,7 +10,6 @@ from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError
 from expense import Expense
-from reports import format_money
 from storage import corrupt_file_error, read_json, write_json
 
 
@@ -56,42 +55,27 @@ class SubscriptionsManager:
                 charges.append(replace(sub, date=f"{year:04d}-{month:02d}-{day:02d}"))
         return charges
 
-    def add_subscription(self, amount: float, category: str, description: str, date: str) -> None:
+    def add_subscription(self, amount: float, category: str, description: str, date: str) -> Expense:
         subscription = self._build(amount, category, description, date)
         self._save([*self.subscriptions, subscription])
-        print(f"✓ Added subscription {self._describe(subscription)}")
-
-    def list_subscriptions(self) -> None:
-        if not self.subscriptions:
-            print("No subscriptions yet.")
-            return
-        print("Subscriptions:")
-        for i, subscription in enumerate(self.subscriptions):
-            subscription.print_expense_line(i)
+        return subscription
 
     def update_subscription(
         self, index: int, amount: float, category: str, description: str, date: str
-    ) -> None:
+    ) -> Expense:
         self._check_index(index)
         subscription = self._build(amount, category, description, date)
         subscriptions = self.subscriptions.copy()
         subscriptions[index] = subscription
         self._save(subscriptions)
-        print(f"✓ Updated subscription {self._describe(subscription)}")
+        return subscription
 
-    def delete_subscription(self, index: int) -> None:
+    def delete_subscription(self, index: int) -> Expense:
         self._check_index(index)
         subscriptions = self.subscriptions.copy()
         subscription = subscriptions.pop(index)
         self._save(subscriptions)
-        print(f"✓ Deleted subscription {self._describe(subscription)}")
-
-    @staticmethod
-    def _describe(subscription: Expense) -> str:
-        return (
-            f"{subscription.description}: {format_money(subscription.amount)} "
-            f"in {subscription.category}, starting {subscription.date}"
-        )
+        return subscription
 
     def _build(self, amount: float, category: str, description: str, date: str) -> Expense:
         """Check what the user typed and build a subscription, dated on its start date."""

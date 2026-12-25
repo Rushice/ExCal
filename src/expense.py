@@ -42,7 +42,3 @@ class Expense:
         if not isinstance(expense.from_piggy_bank, bool):
             raise TypeError(f"from_piggy_bank must be true or false, not {expense.from_piggy_bank!r}")
         return expense
-
-    def print_expense_line(self, index: int) -> None:
-        marker = " (paid from piggy bank)" if self.from_piggy_bank else ""
-        print(f"{index:<5} {self.date:<12} {self.category:<20} ${self.amount:<10,.2f} {self.description}{marker}")
