@@ -148,6 +148,18 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 - A month that isn't saved shows the subscriptions that will be added to it. Looking at a month never saves it.
 - Every page shows what is saved at that moment, so reload it to see changes made from the command line.
 
+#### On your phone
+
+On Android, you can add ExCal to your home screen, so that it opens full screen from its own icon:
+
+1. Open ExCal in Chrome at its `https://` address. Browsers only install apps from `https://` addresses, or from `localhost` on the same computer.
+2. Open Chrome's ⋮ menu and choose **Add to home screen**, then **Install**.
+3. Open ExCal from the new icon. It always starts on the current month.
+
+When the phone can't reach the server, ExCal shows a "No connection" page. Press **Try again** once you are back online. Only that page and the app's icons, styles and scripts are kept on the phone. Your expenses never are, so you can't see or add any without a connection. After you update ExCal, the phone gets the new files the next time you open it.
+
+In Chrome on a computer, the install button is at the end of the address bar.
+
 There is no login, so the server only accepts connections from the computer it runs on. This can't be changed.
 
 ## Configuration
