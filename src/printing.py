@@ -26,6 +26,14 @@ def print_created_database(path: Path) -> None:
     print(f"Creating database {path}")
 
 
+def print_upgraded_database(path: Path, backup: Path) -> None:
+    print(upgraded_database_message(path, backup))
+
+
+def upgraded_database_message(path: Path, backup: Path) -> str:
+    return f"Upgraded the database {path}. A copy from before the upgrade is at {backup}"
+
+
 # ── expenses ──────────────────────────────────────────────────────────────────
 
 

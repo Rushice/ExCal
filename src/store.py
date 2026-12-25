@@ -4,7 +4,9 @@ import os
 import shutil
 import sqlite3
 import time
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
+from datetime import datetime
+from itertools import count
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Iterator, List, Optional
@@ -13,51 +15,67 @@ from urllib.parse import quote
 from errors import ExCalError
 from expense import Expense
 
-SCHEMA_VERSION = 1
-
-SCHEMA = (
-    # A row here means a saved month
-    """
-    CREATE TABLE months (
-      month            TEXT PRIMARY KEY,           -- 'YYYY-MM'
-      salary_cents     INTEGER NOT NULL DEFAULT 0,
-      deposited_cents  INTEGER NOT NULL DEFAULT 0  -- running total of deposits
-    )
-    """,
-    # AUTOINCREMENT stops the IDs of deleted rows from being reused
-    """
-    CREATE TABLE expenses (
-      id               INTEGER PRIMARY KEY AUTOINCREMENT,
-      month            TEXT NOT NULL REFERENCES months(month),
-      date             TEXT NOT NULL,              -- 'YYYY-MM-DD'
-      amount_cents     INTEGER NOT NULL,
-      category         TEXT NOT NULL,
-      description      TEXT NOT NULL,
-      from_piggy_bank  INTEGER NOT NULL DEFAULT 0
-    )
-    """,
-    "CREATE INDEX expenses_month ON expenses(month)",
-    """
-    CREATE TABLE subscriptions (
-      id            INTEGER PRIMARY KEY AUTOINCREMENT,
-      amount_cents  INTEGER NOT NULL,
-      category      TEXT NOT NULL,
-      description   TEXT NOT NULL,
-      start_date    TEXT NOT NULL
-    )
-    """,
-    # One row only: the stored balance
-    """
-    CREATE TABLE piggy_bank (
-      id             INTEGER PRIMARY KEY CHECK (id = 1),
-      balance_cents  INTEGER NOT NULL
-    )
-    """,
-    "INSERT INTO piggy_bank (id, balance_cents) VALUES (1, 0)",
-    f"PRAGMA user_version = {SCHEMA_VERSION}",
+# The steps that make the tables, from an empty database to version 1, then to version 2 and so
+# on. Never change a step that has been released: add another, and its version's tables below
+STEPS = (
+    (
+        # A row here means a saved month
+        """
+        CREATE TABLE months (
+          month            TEXT PRIMARY KEY,           -- 'YYYY-MM'
+          salary_cents     INTEGER NOT NULL DEFAULT 0,
+          deposited_cents  INTEGER NOT NULL DEFAULT 0  -- running total of deposits
+        )
+        """,
+        # AUTOINCREMENT stops the IDs of deleted rows from being reused
+        """
+        CREATE TABLE expenses (
+          id               INTEGER PRIMARY KEY AUTOINCREMENT,
+          month            TEXT NOT NULL REFERENCES months(month),
+          date             TEXT NOT NULL,              -- 'YYYY-MM-DD'
+          amount_cents     INTEGER NOT NULL,
+          category         TEXT NOT NULL,
+          description      TEXT NOT NULL,
+          from_piggy_bank  INTEGER NOT NULL DEFAULT 0
+        )
+        """,
+        "CREATE INDEX expenses_month ON expenses(month)",
+        """
+        CREATE TABLE subscriptions (
+          id            INTEGER PRIMARY KEY AUTOINCREMENT,
+          amount_cents  INTEGER NOT NULL,
+          category      TEXT NOT NULL,
+          description   TEXT NOT NULL,
+          start_date    TEXT NOT NULL
+        )
+        """,
+        # One row only: the stored balance
+        """
+        CREATE TABLE piggy_bank (
+          id             INTEGER PRIMARY KEY CHECK (id = 1),
+          balance_cents  INTEGER NOT NULL
+        )
+        """,
+        "INSERT INTO piggy_bank (id, balance_cents) VALUES (1, 0)",
+    ),
+    (
+        # The web forms already saved, so that sending one again doesn't save it twice
+        """
+        CREATE TABLE used_form_tokens (
+          token    TEXT PRIMARY KEY,
+          used_at  TEXT NOT NULL
+        )
+        """,
+    ),
 )
 
-TABLES = {"months", "expenses", "subscriptions", "piggy_bank"}
+SCHEMA_VERSION = len(STEPS)
+
+# The tables that a database must have, for each version
+TABLES = {
+    1: {"months", "expenses", "subscriptions", "piggy_bank"},
+    2: {"months", "expenses", "subscriptions", "piggy_bank", "used_form_tokens"},
+}
 
 BUSY_TIMEOUT = 5  # Seconds to wait for another program to finish saving
 
@@ -74,7 +92,7 @@ SELECT_SUBSCRIPTIONS = (
 
 class Store:
     """
-    An open database, created if it doesn't exist yet.
+    An open database, created if it doesn't exist yet and upgraded if it is an older version.
 
     Months are given as YYYY-MM. Amounts are floats to the caller and whole cents in
     the database. Close it when done, or use it in a with statement.
@@ -86,36 +104,88 @@ class Store:
     def __init__(self, path: Path):
         self.path = path
         self.created = False  # Whether opening it created the database
+        self.backup: Optional[Path] = None  # The copy made if opening it upgraded the database
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as e:
             raise ExCalError(f"Could not create the folder for the database {path}: {e}") from e
 
-        is_new = self._check_if_new()
+        version = self._check_version()
         with self._errors_explained():
             # No isolation level, so that transactions only start and end where we say
             self._connection = sqlite3.connect(
                 path, timeout=BUSY_TIMEOUT, isolation_level=None
             )
         try:
-            self._prepare(is_new)
+            self._prepare(version)
         except BaseException:
             self.close()
             raise
 
-    def _prepare(self, is_new: bool) -> None:
-        """Set up the connection, and the tables if the database is new."""
+    def _prepare(self, version: int) -> None:
+        """Set up the connection, and the tables if the database is new or an older version."""
         self._execute("PRAGMA foreign_keys = ON")
         self._turn_on_wal()
-        if is_new:
+        if version < SCHEMA_VERSION:
+            self._upgrade()
+
+    def _upgrade(self) -> None:
+        """
+        Run the steps that the database still needs, all together or not at all.
+
+        One that already has data is copied first.
+        """
+        backup = None
+        try:
             with self.write_transaction():
-                # Another program may have just created them
+                # Another program may have just done it
                 with self._errors_explained():
-                    is_new = self._check_tables(self._connection)
-                if is_new:
-                    for statement in SCHEMA:
+                    version = self._check_tables(self._connection)
+                if version == SCHEMA_VERSION:
+                    return
+                if version > 0:
+                    # The write lock stops others from saving between the copy and the steps
+                    backup = self._back_up(version)
+                for step in STEPS[version:]:
+                    for statement in step:
                         self._execute(statement)
-            self.created = is_new
+                self._execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        except BaseException as e:
+            if backup is None:
+                raise
+            # The database is as it was, so don't leave a copy for every failed try
+            _delete_backup(backup)
+            if not isinstance(e, ExCalError):
+                raise
+            raise ExCalError(
+                f"Could not upgrade the database {self.path}, so it was left as it was: "
+                f"{e.__cause__ or e}"
+            ) from e
+        self.created = version == 0
+        self.backup = backup
+
+    def _back_up(self, version: int) -> Path:
+        """Copy the database as last saved to a new file beside it, and return the file's path."""
+        path = self.path.resolve()
+        try:
+            backup = _create_backup_file(path, version)
+            try:
+                # Copying through SQLite includes the changes still in the -wal file. It can't
+                # copy from the connection that holds the write lock, so this needs another
+                with (
+                    closing(sqlite3.connect(_to_uri(path, "rw"), uri=True)) as source,
+                    closing(sqlite3.connect(_to_uri(backup, "rw"), uri=True)) as target,
+                ):
+                    source.backup(target)
+            except BaseException:
+                _delete_backup(backup)
+                raise
+        except (sqlite3.Error, OSError) as e:
+            raise ExCalError(
+                f"Could not copy the database {self.path} before upgrading it, "
+                f"so it was not upgraded: {e}"
+            ) from e
+        return backup
 
     def _turn_on_wal(self) -> None:
         """Let others read while one program saves. The database stays this way once it is set."""
@@ -131,16 +201,16 @@ class Store:
                         raise
                 time.sleep(0.01)
 
-    def _check_if_new(self) -> bool:
+    def _check_version(self) -> int:
         """
-        Tell whether the database still needs its tables. Refuse one that ExCal can't use.
+        Find the database's version, or 0 if it has no tables yet. Refuse one that ExCal can't use.
 
         This leaves the database's files as they are, including any -wal or -journal file.
         Normally SQLite may move changes from those into the main file, or delete them, as
         soon as it reads or closes a database, even if it isn't ExCal's.
         """
         if not self.path.exists():
-            return True
+            return 0
         path = self.path.resolve()  # SQLite looks for the other files beside the real one
         journal, wal = (path.with_name(path.name + suffix) for suffix in ("-journal", "-wal"))
         with self._errors_explained():
@@ -167,12 +237,12 @@ class Store:
                         continue  # Another program has just finished with one of them
                     return self._check_file(copy, "rw")
 
-    def _check_file(self, path: Path, mode: str) -> bool:
+    def _check_file(self, path: Path, mode: str) -> int:
         with closing(sqlite3.connect(_to_uri(path, mode), timeout=BUSY_TIMEOUT, uri=True)) as file:
-            file.execute("BEGIN")  # So that another program can't create the tables partway
+            file.execute("BEGIN")  # So that another program can't change the tables partway
             return self._check_tables(file)
 
-    def _check_tables(self, connection: sqlite3.Connection) -> bool:
+    def _check_tables(self, connection: sqlite3.Connection) -> int:
         """Do the check itself. Call it in a transaction."""
         [(version,)] = connection.execute("PRAGMA user_version")
         if version > SCHEMA_VERSION:
@@ -181,13 +251,13 @@ class Store:
             )
         names = {name for (name,) in connection.execute("SELECT name FROM sqlite_master")}
         if version < 1 and not names:
-            return True
-        if version < 1 or not TABLES <= names:
+            return 0
+        if version < 1 or not TABLES[version] <= names:
             raise ExCalError(
                 f"The database {self.path} belongs to another program. "
                 "Check the database path in your config"
             )
-        return False
+        return version
 
     def close(self) -> None:
         self._connection.close()
@@ -364,6 +434,34 @@ class Store:
 
     def set_balance(self, amount: float) -> None:
         self._execute("UPDATE piggy_bank SET balance_cents = ?", _to_cents(amount))
+
+
+def _create_backup_file(database: Path, version: int) -> Path:
+    """Create an empty file, with a name that isn't in use, for a copy of the database."""
+    # Git ignores names ending in .db, whatever the database itself is called
+    name = f"{database.stem}-v{version}-{datetime.now():%Y-%m-%d}"
+    for number in count(1):
+        path = database.with_name(f"{name}-{number}.db" if number > 1 else f"{name}.db")
+        # SQLite would take files left beside an earlier copy as part of this one
+        if any(path.with_name(path.name + suffix).exists() for suffix in ("-journal", "-wal")):
+            continue
+        try:
+            path.open("x").close()
+        except FileExistsError:
+            continue
+        try:
+            shutil.copymode(database, path)  # It is just as private
+        except BaseException:
+            _delete_backup(path)
+            raise
+        return path
+
+
+def _delete_backup(path: Path) -> None:
+    # SQLite can leave its journal behind if the disk fails. There was none before the copy
+    for file in (path, path.with_name(f"{path.name}-journal")):
+        with suppress(OSError):  # The error that led here matters more
+            file.unlink()
 
 
 def _to_uri(path: Path, mode: str) -> str:

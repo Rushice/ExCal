@@ -165,6 +165,8 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
     with Store(config.database) as store:
         if store.created:
             printing.print_created_database(store.path)
+        if store.backup is not None:
+            printing.print_upgraded_database(store.path, store.backup)
         category_manager = CategoryManager(config)
         subscription_manager = SubscriptionsManager(store, category_manager)
         tracker = ExpenseTracker(config, store, subscription_manager, category_manager)

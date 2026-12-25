@@ -486,6 +486,17 @@ def test_a_new_database_gets_its_folder_and_is_announced_once(replay, tmp_path):
     assert [path.name for path in folder.iterdir()] == ["my.db"]
 
 
+def test_an_upgrade_is_announced_once_with_the_path_of_the_copy(replay, version_1_database):
+    assert "Creating" not in (output := replay("$ piggybank"))
+    assert output == (
+        "$ piggybank\n"
+        "Upgraded the database <app>/excal.db. "
+        "A copy from before the upgrade is at <app>/excal-v1-2024-03-15.db\n"
+        "Piggy bank balance: $75.50\n"
+    )
+    assert "Upgraded" not in replay("$ piggybank")
+
+
 def test_a_database_that_cannot_be_created_gives_a_clear_error(replay, tmp_path):
     config_path = tmp_path / "config.toml"
     config_path.write_text(config_path.read_text().replace("excal.db", "config.toml/my.db"))
