@@ -21,6 +21,9 @@
     </nav>
   </header>
   <main>
+    {% if backup_warning %}
+    <p class="warning"><strong>Warning:</strong> {{ backup_warning }}</p>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </body>

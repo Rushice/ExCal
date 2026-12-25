@@ -61,4 +61,5 @@ def _has_allowed_host(request: Request) -> bool:
 
 def _refuse_host(request: Request) -> ASGIApp:
     message = "ExCal can't be opened from this address. Use localhost or its Tailscale name"
-    return render(request, "error.html", status=400, messages=[message])
+    # Another site may be the one reading this, so it says nothing about the owner's backups
+    return render(request, "error.html", status=400, messages=[message], backup_warning=None)

@@ -169,3 +169,18 @@ def test_an_invalid_port_gives_a_clear_error(write_config, value):
     with pytest.raises(ExCalError) as error:
         Config(path)
     assert str(error.value) == f"port in {path} must be a whole number from 1 to 65535"
+
+
+def test_backups_is_optional_and_relative_to_the_config(write_config, tmp_path):
+    assert Config(write_config("database = 'd'\n")).backups is None
+    assert Config(write_config("database = 'd'\nbackups = 'a/b'\n")).backups == tmp_path / "a" / "b"
+    assert Config(write_config("database = 'd'\nbackups = '/a/b'\n")).backups == Path("/a/b")
+    assert not (tmp_path / "a").exists()
+
+
+@pytest.mark.parametrize("value", ["''", "' '", "5", "true"])
+def test_an_invalid_backups_folder_gives_a_clear_error(write_config, value):
+    path = write_config(f"database = 'd'\nbackups = {value}\n")
+    with pytest.raises(ExCalError) as error:
+        Config(path)
+    assert str(error.value) == f"backups must be a folder path in {path}"

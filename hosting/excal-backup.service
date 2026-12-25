@@ -1,0 +1,9 @@
+# Saves one copy of the database. excal-backup.timer starts it every day.
+[Unit]
+Description=Daily backup of the ExCal database
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/ExCal
+ExecStart=%h/ExCal/.venv/bin/python src/make_backup.py
+UMask=0077

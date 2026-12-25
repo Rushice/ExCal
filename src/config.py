@@ -44,6 +44,7 @@ class Config:
     def __init__(self, config_path: Optional[str] = None):
         self.config_path = Path(config_path) if config_path else find_config()
         self._database: Path = Path()
+        self._backups: Optional[Path] = None
         self._port: int = DEFAULT_PORT
         self._categories: List[Category] = []
         self._goals: Dict[BudgetBracket, float] = {}
@@ -62,11 +63,13 @@ class Config:
             raise ConfigError(f"Invalid TOML in {self.config_path}: {e}") from e
 
         database = self._parse_database(config_data)
+        backups = self._parse_backups(config_data)
         port = self._parse_port(config_data)
         categories = self._parse_categories(config_data)
         goals = self._parse_goals(config_data)
 
         self._database = database
+        self._backups = backups
         self._port = port
         self._categories = categories
         self._goals = goals
@@ -76,6 +79,14 @@ class Config:
         if not isinstance(value, str) or not value.strip():
             raise ConfigError(f"database must be set to a file path in {self.config_path}")
         # A relative path is relative to the config file, not the current folder
+        return self.config_path.resolve().parent / value
+
+    def _parse_backups(self, config_data: dict) -> Optional[Path]:
+        value = config_data.get("backups")
+        if value is None:
+            return None
+        if not isinstance(value, str) or not value.strip():
+            raise ConfigError(f"backups must be a folder path in {self.config_path}")
         return self.config_path.resolve().parent / value
 
     def _parse_port(self, config_data: dict) -> int:
@@ -142,6 +153,11 @@ class Config:
     @property
     def database(self) -> Path:
         return self._database
+
+    @property
+    def backups(self) -> Optional[Path]:
+        """The folder for the daily copies of the database, or None if they aren't used."""
+        return self._backups
 
     @property
     def port(self) -> int:

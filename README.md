@@ -14,7 +14,7 @@
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - All your data in one SQLite database file
 - Interactive mode for running several commands in a row
-- An optional web app for viewing your months in a browser
+- An optional web app for viewing your months in a browser, which you can run at home with daily backups
 
 ## Installation
 
@@ -148,6 +148,8 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 - A month that isn't saved shows the subscriptions that will be added to it. Looking at a month never saves it.
 - Every page shows what is saved at that moment, so reload it to see changes made from the command line.
 
+There is no login, so the server only accepts connections from the computer it runs on. This can't be changed. To open it from your phone, see [Running it at home](#running-it-at-home).
+
 #### On your phone
 
 On Android, you can add ExCal to your home screen, so that it opens full screen from its own icon:
@@ -159,8 +161,6 @@ On Android, you can add ExCal to your home screen, so that it opens full screen 
 When the phone can't reach the server, ExCal shows a "No connection" page. Press **Try again** once you are back online. Only that page and the app's icons, styles and scripts are kept on the phone. Your expenses never are, so you can't see or add any without a connection. After you update ExCal, the phone gets the new files the next time you open it.
 
 In Chrome on a computer, the install button is at the end of the address bar.
-
-There is no login, so the server only accepts connections from the computer it runs on. This can't be changed.
 
 ## Configuration
 
@@ -182,6 +182,7 @@ wants = 30
 
 - `database` is the file that holds all your data. It is required, and relative to the folder containing `config.toml` unless you give a full path.
 - `port` is optional, and is where the web app listens. It is a whole number from 1 to 65535, and 8000 if you leave it out. Put it above `[categories]`, such as `port = 9000`, and restart the web app after changing it.
+- `backups` is optional, and is the folder for daily copies of the database when [running it at home](#running-it-at-home). It is relative to the folder containing `config.toml` unless you give a full path, and goes above `[categories]`. If you set it, the web app warns you when your PC stops fetching the copies.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
 - Each category needs a name and can only be listed once, across all groups. Case is ignored, so `Food` and `food` count as the same category.
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
@@ -229,6 +230,150 @@ ExCal refuses a file that isn't a SQLite database, a database that belongs to an
 While ExCal is running, SQLite may keep extra files beside the database, ending in `-wal` and `-shm`. They are part of your data, so copy the database only when ExCal isn't running. If a save fails, ExCal shows an error and your data stays as it was.
 
 Older versions kept your data in JSON files in the folder set by `dataFolder`. ExCal no longer reads them, so existing data has to be entered again. It never changes or deletes them, so you can keep them to copy from and delete them yourself.
+
+## Running it at home
+
+You can keep the web app running on an always-on Linux computer at home, such as an old laptop or a Raspberry Pi, and open it from your phone through [Tailscale](https://tailscale.com), a private network that only your own devices can join. Your data stays on your own computers: the laptop holds the live database and a copy from each day, and your PC fetches those copies.
+
+> [!WARNING]
+> **ExCal has no login.** Tailscale is all that keeps other people out: any device that can reach the app can read and change your data. Never turn on Tailscale Funnel for it, which would put it on the internet, and don't share the laptop or invite other people to your tailnet.
+
+These steps call the always-on computer "the laptop" and the one that keeps the extra copies "the PC". They assume a Linux distribution with systemd on the laptop, and Windows with WSL on the PC. Replace anything in `<angle brackets>`.
+
+### 1. Prepare the laptop
+
+1. Stop it from sleeping, including when its lid is closed. Skip the first command on a computer without a lid:
+
+   ```bash
+   sudo mkdir -p /etc/systemd/logind.conf.d
+   printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' | sudo tee /etc/systemd/logind.conf.d/excal-lid.conf
+   sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+   ```
+
+   Restart the laptop for this to take effect.
+2. Set the same time zone as on the PC, since the copies are named by date: `timedatectl` shows it, and `sudo timedatectl set-timezone <Region/City>` changes it.
+3. Turn on SSH, which the PC needs to fetch the copies. On Debian, Ubuntu or Raspberry Pi OS: `sudo apt install openssh-server git`.
+4. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then ExCal in your home folder, with the `web` extra:
+
+   ```bash
+   cd ~
+   git clone https://github.com/Rushice/ExCal.git
+   cd ExCal
+   uv sync --extra web
+   ```
+
+The service files expect ExCal in `~/ExCal`. If you put it elsewhere, change the paths in them after step 4 with `systemctl --user edit --full excal.service`, and the same for `excal-backup.service`.
+
+### 2. Set up the config
+
+On the laptop, run `cp config.toml config.local.toml` in `~/ExCal`, then edit `config.local.toml`. Set your categories and goals, and add `backups = "backups"` below `database`.
+
+If the PC has ExCal too, give it a separate database for development and testing, so that nothing you try there touches real data. Do this after moving your data in the next step: create a `config.local.toml` on the PC the same way, with `database = "test.db"` and no `backups`.
+
+### 3. Move your existing data
+
+Skip this if you are starting fresh. On the computer that has your data now:
+
+1. Close every ExCal window, and stop the web app if it is running.
+2. Run `ls excal.db*` in the database's folder. If it lists a file ending in `-wal` or `-shm`, ExCal is still running or was cut off. Close it, or run `excal view` once to tidy up, and look again. Copying the database without its `-wal` file can lose data.
+3. Copy it: `scp excal.db <user>@<laptop>:ExCal/excal.db`. Make sure there is no `excal.db` in that folder on the laptop first, as this would replace it.
+4. On the laptop, run `./run.sh view` in `~/ExCal` and check that your expenses are there.
+5. Rename the old file, such as to `excal-moved.db`, so that you don't add to it by mistake.
+
+### 4. Start the service and the daily backup
+
+On the laptop, as your normal user and without `sudo`:
+
+```bash
+loginctl enable-linger    # Start your services at boot, without waiting for you to log in
+systemctl --user enable --now ~/ExCal/hosting/excal.service
+systemctl --user link ~/ExCal/hosting/excal-backup.service
+systemctl --user enable --now ~/ExCal/hosting/excal-backup.timer
+systemctl --user start excal-backup.service    # Make the first copy now
+```
+
+- `systemctl --user status excal` shows whether the app is running, and `journalctl --user -u excal` shows its messages. It restarts by itself after a crash.
+- `ls ~/ExCal/backups` should list today's copy, such as `excal-backup-2026-03-15.db`. If not, `journalctl --user -u excal-backup` says why.
+- A copy is made every day at 04:00, or at the next start if the laptop was off. It is safe to make one while ExCal is in use. To make one yourself, run the last command again; it replaces that day's copy.
+
+### 5. Open it from your phone
+
+1. Install Tailscale on the laptop, the PC and your phone, and sign in to the same account on each. On the laptop, that is `curl -fsSL https://tailscale.com/install.sh | sh`, then `sudo tailscale up`.
+2. In the [Tailscale admin console](https://login.tailscale.com/admin/dns), turn on **MagicDNS** and **HTTPS Certificates** on the DNS page. Certificates are listed publicly, so the laptop's name on Tailscale becomes public, but your data doesn't.
+3. On the Machines page, open the laptop's menu and choose **Disable key expiry**, or it will drop off the network after a few months.
+4. On the laptop, run `sudo tailscale serve --bg 8000`, with your own `port` if you set one. It stays on after a restart.
+
+`tailscale serve status` shows the address, such as `https://<laptop>.<tailnet>.ts.net`. Open it on your phone with Tailscale connected. It should say "tailnet only", never "Funnel on". You can then [add it to your home screen](#on-your-phone).
+
+### 6. Fetch the backups to your PC
+
+In WSL on the PC:
+
+1. Install ExCal in `~/ExCal`, as in step 1. The daily task runs whatever is checked out there.
+2. Make an SSH key with `ssh-keygen` if you don't have one, and add it to the laptop with `ssh-copy-id <user>@<laptop>`. The task can't type a passphrase, so use a key without one.
+3. Fetch the copies by hand, to check that it works. The folders are the laptop's `backups`, relative to your home folder there, and where to keep the copies on the PC:
+
+   ```bash
+   cd ~
+   ExCal/.venv/bin/python ExCal/src/fetch_backups.py <user>@<laptop> ExCal/backups excal-backups
+   ```
+
+Then, in PowerShell on the PC, create a task that does this every day at noon, or as soon as it can if the PC was off then:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "--cd ~ -e ExCal/.venv/bin/python ExCal/src/fetch_backups.py <user>@<laptop> ExCal/backups excal-backups"
+$trigger = New-ScheduledTaskTrigger -Daily -At 12:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "ExCal backups" -Action $action -Trigger $trigger -Settings $settings
+Start-ScheduledTask -TaskName "ExCal backups"
+```
+
+This uses your default WSL distribution; add `-d <distribution>` before `--cd` for another one. In Task Scheduler, the task's last run result should be `0x0`. If it isn't, run the command from step 3 to see the error.
+
+- Each computer keeps its newest 30 copies, and deletes older ones only after saving a new one. It never deletes files with other names.
+- Every copy is checked before it is kept, so a damaged or half-fetched one never replaces a good one.
+- Once the PC holds a good copy from today or yesterday, it records the time in `last-fetch` in the laptop's `backups` folder. If that time is missing or more than 3 days old, every page of the web app shows a warning. Check the task on the PC first, then the timer on the laptop with `systemctl --user list-timers`.
+
+### Using the command line on the laptop
+
+The command line and the web app can use the database at the same time:
+
+```bash
+ssh <user>@<laptop>
+cd ExCal
+./run.sh view
+```
+
+### Updating
+
+On the laptop, in `~/ExCal`:
+
+```bash
+systemctl --user stop excal
+git pull
+uv sync --extra web
+systemctl --user daemon-reload    # In case the service files changed
+systemctl --user start excal
+```
+
+Update the PC's copy too, with `git pull` and `uv sync`.
+
+### Restoring a backup
+
+On the laptop, in `~/ExCal`. This replaces everything saved since that backup was made:
+
+1. Stop the service with `systemctl --user stop excal`, and close any other ExCal windows.
+2. Move the database aside, along with any files ending in `-wal` and `-shm`. Leaving an old `-wal` file there could damage the restored data:
+
+   ```bash
+   mkdir before-restore
+   mv excal.db* before-restore/
+   ```
+
+3. Put the backup in place, with the date you want: `cp backups/excal-backup-<yyyy-mm-dd>.db excal.db`. If the laptop's copies are gone, send one from the PC instead: `scp ~/excal-backups/excal-backup-<yyyy-mm-dd>.db <user>@<laptop>:ExCal/excal.db`.
+4. Start the service with `systemctl --user start excal`, and check your expenses.
+
+Keep `before-restore` until you are sure you don't need it. On a new laptop, follow the setup steps, and use the PC's newest copy in place of your existing data in step 3.
 
 ## Development
 
