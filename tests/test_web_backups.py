@@ -94,3 +94,12 @@ def test_an_unexpected_problem_with_the_config_still_gets_a_page(client, monkeyp
     assert response.status_code == 500
     assert "ExCal ran into an unexpected problem" in response.text
     assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("address", ["/service-worker.js", "/manifest.webmanifest"])
+def test_files_for_the_browser_do_not_need_the_config(client, monkeypatch, address):
+    def fail(self):
+        raise RuntimeError("The config was read")
+
+    monkeypatch.setattr("config.Config._load_config", fail)
+    assert client.get(address).status_code == 200

@@ -95,7 +95,7 @@ def _is_from_own_page(request: Request) -> bool:
 def _refuse_host(request: Request) -> ASGIApp:
     message = "ExCal can't be opened from this address. Use localhost or its Tailscale name"
     # Another site may be the one reading this, so it says nothing about the owner's backups
-    return render_error(request, 400, [message], backup_warning=None)
+    return render_error(request, 400, [message], find_backup_warning=lambda: None)
 
 
 def _refuse_origin(request: Request) -> ASGIApp:
@@ -106,4 +106,4 @@ def _refuse_origin(request: Request) -> ASGIApp:
 def _report_unexpected_error(request: Request) -> ASGIApp:
     message = "ExCal ran into an unexpected problem. Its log has the details"
     # Looking for the warning may be what went wrong
-    return render_error(request, 500, [message], backup_warning=None)
+    return render_error(request, 500, [message], find_backup_warning=lambda: None)

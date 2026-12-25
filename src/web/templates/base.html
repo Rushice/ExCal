@@ -36,9 +36,11 @@
   </header>
   {# One change at a time, for every form: a reply can replace what another one is for #}
   <main hx-sync="this:drop" hx-disabled-elt="main button">
+    {% with backup_warning = find_backup_warning() %}
     {% if backup_warning %}
     <p class="warning"><strong>Warning:</strong> {{ backup_warning }}</p>
     {% endif %}
+    {% endwith %}
     {% block content %}{% endblock %}
   </main>
 </body>

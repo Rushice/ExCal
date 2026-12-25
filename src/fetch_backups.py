@@ -12,15 +12,17 @@ import subprocess
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from typing import BinaryIO, Optional
 
 from backups import (
     FETCH_RECORD,
-    KEPT_COPIES,
     copy_name,
     delete_old_copies,
     find_copy_dates,
     held_copy_dates,
+    is_whole,
     new_copy,
+    newest_copies,
 )
 from errors import ExCalError
 
@@ -35,11 +37,18 @@ class Remote:
         self.host = host
         self.folder = folder
 
-    def run(self, command: str, output: int | object = subprocess.PIPE) -> str:
-        """Run a shell command in the folder. An interrupted one fails, as ssh reports it."""
+    def run(self, command: str, output: Optional[BinaryIO] = None) -> str:
+        """
+        Run a shell command in the folder. An interrupted one fails, as ssh reports it.
+
+        Return what it printed or, if a file is given, write that there instead.
+        """
         command = f"cd {shlex.quote(self.folder)} && {command}"
         result = subprocess.run(
-            [*SSH, "--", self.host, command], stdin=subprocess.DEVNULL, stdout=output, text=True
+            [*SSH, "--", self.host, command],
+            stdin=subprocess.DEVNULL,
+            stdout=output or subprocess.PIPE,
+            text=True,
         )
         if result.returncode:
             raise ExCalError(f"ssh to {self.host} failed with status {result.returncode}")
@@ -48,34 +57,47 @@ class Remote:
 
 def fetch(remote: Remote, folder: Path) -> bool:
     """Return whether everything worked. Raise an error if there is no good recent copy."""
-    available = find_copy_dates(remote.run("ls").splitlines())
-    if not available:
-        raise ExCalError(f"There are no backups in {remote.folder} on {remote.host}")
-    newest = available[-1]
-    folder.mkdir(parents=True, exist_ok=True)
+    today = date.today()
+    listed = find_copy_dates(remote.run("ls").splitlines())
+    available = [day for day in listed if day <= today]
+    problems = []
+    if len(available) < len(listed):
+        problems.append(
+            f"{remote.host} has backups dated in the future, such as {copy_name(listed[-1])}, "
+            "which were not fetched. Check the date on both computers"
+        )
 
-    # Fetched even if it is already here, in case either copy has changed since
-    download(remote, folder, newest)
-    all_fetched = True
+    folder.mkdir(parents=True, exist_ok=True)
     held = held_copy_dates(folder)
-    for day in sorted({*available, *held})[-KEPT_COPIES:]:
-        if day not in held:
+    # A good copy is never fetched again: the other computer may have replaced its own since,
+    # such as with one of a new, empty database
+    good = {day for day in held if is_whole(folder, day)}
+    has_new = False
+    for day in reversed(newest_copies({*available, *held}, today)):
+        if day in available and day not in good:
             try:
                 download(remote, folder, day)
             except ExCalError as e:
-                print(f"Error: {e}", file=sys.stderr)
-                all_fetched = False
-    delete_old_copies(folder)
+                problems.append(str(e))
+            else:
+                good.add(day)
+                has_new = True
+    if has_new:
+        delete_old_copies(folder, today)
+    for problem in problems:
+        print(f"Error: {problem}", file=sys.stderr)
 
-    today = date.today()
-    if newest not in (today, today - timedelta(days=1)):
-        raise ExCalError(f"The newest backup is from {newest}, not today or yesterday")
+    if good.isdisjoint({today, today - timedelta(days=1)}):
+        raise ExCalError(
+            f"There is no good backup from today or yesterday in {folder}. "
+            f"Check that {remote.host} is still making them"
+        )
     # The other computer's clock, since that is what the web app compares it with
     remote.run(
         f"date -u +%Y-%m-%dT%H:%M:%SZ > .{FETCH_RECORD}.unfinished && "
         f"mv .{FETCH_RECORD}.unfinished {FETCH_RECORD}"
     )
-    return all_fetched
+    return not problems
 
 
 def download(remote: Remote, folder: Path, day: date) -> None:

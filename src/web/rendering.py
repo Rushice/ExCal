@@ -31,8 +31,6 @@ def render(
     media_type: str = "text/html",
     **context: object,
 ) -> Response:
-    if "backup_warning" not in context:
-        context["backup_warning"] = _backup_warning()
     return _templates.TemplateResponse(
         request, template, context, status_code=status, media_type=media_type
     )
@@ -42,7 +40,7 @@ def _backup_warning() -> str | None:
     try:
         folder = Config().backups
     except ConfigError:
-        return None  # The page is already showing this error
+        return None  # Pages that use the config show this error themselves
     return fetch_warning(folder) if folder else None
 
 
@@ -94,6 +92,8 @@ _templates = Jinja2Templates(
         lstrip_blocks=True,
     )
 )
+# Called by base.html, so that only full pages look for it
+_templates.env.globals["find_backup_warning"] = _backup_warning
 _templates.env.filters.update(
     money=format_money, month_name=_month_name, short_date=_short_date, full_date=_full_date
 )
