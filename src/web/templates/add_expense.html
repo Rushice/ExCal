@@ -29,8 +29,7 @@
   </div>
   <div class="messages">
     {% if confirmation is defined %}
-    <p class="done" role="status">{{ confirmation }}
-      {%- if added_month and added_month != shown.month %}. It went to <a href="/month/{{ added_month }}">{{ added_month | month_name }}</a>{% endif %}</p>
+    {% include "_confirmation.html" %}
     {% endif %}
     {% include "_errors.html" %}
   </div>

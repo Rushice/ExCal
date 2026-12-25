@@ -14,7 +14,7 @@
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - All your data in one SQLite database file
 - Interactive mode for running several commands in a row
-- An optional web app for viewing your months, summaries, subscriptions and piggy bank, and adding expenses, in a browser
+- An optional web app for viewing your months, summaries, subscriptions and piggy bank, and adding, editing and deleting expenses, in a browser
 
 ## Installation
 
@@ -134,7 +134,7 @@ excal> exit
 
 ### Web app
 
-The web app shows your months, summaries, subscriptions and piggy bank in a browser, from the same database as the command line. You can add expenses in it too. Use the commands above for any other change. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
+The web app shows your months, summaries, subscriptions and piggy bank in a browser, from the same database as the command line. You can add, edit and delete expenses in it too. Use the commands above for any other change. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
 
 ```bash
 uv sync --extra web
@@ -145,7 +145,8 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 
 - It opens on the current month, with its expenses, totals, salary and deposits. Use the arrows or the month box to see another month.
 - To add an expense, fill in the form at the top of the month. The date starts as today on your device's clock, or blank if you are looking at another month. If the date is in another month than the one shown, the expense goes there and the page tells you.
-- If the connection drops while saving, what you typed stays in the form. Send it again: each form is only saved once, even if the first try did reach ExCal.
+- To edit or delete an expense, tap it in the list. The rules are the same as for `edit` and `delete`: an expense can keep a category that is no longer in `config.toml`, and one moved to another month leaves the list, with a message saying where it went. Deleting asks you to confirm first.
+- If the connection drops while saving, what you typed stays in the form. Send it again: a new expense is only added once, even if the first try did reach ExCal.
 - **Filter and sort** does what `view -c`, `-s` and `-r` do. The choices are kept in the address, so you can bookmark them.
 - A month that isn't saved shows the subscriptions that will be added to it. Looking at a month never saves it.
 - **Summary** shows what `excal summary` does, for a month or a whole year. Each month's page links to its summary, and a month's summary links to its year. Looking at a summary never saves a month either.

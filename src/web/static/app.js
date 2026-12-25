@@ -32,6 +32,8 @@ function showUnreachable(form) {
 
 document.addEventListener("htmx:beforeRequest", ({ detail }) => {
   detail.elt.querySelector(".messages")?.replaceChildren();
+  // Wherever the last change was confirmed, it may no longer be true
+  for (const confirmation of document.querySelectorAll(".messages .done")) confirmation.remove();
 });
 document.addEventListener("htmx:sendError", ({ detail }) => showUnreachable(detail.elt));
 document.addEventListener("htmx:timeout", ({ detail }) => showUnreachable(detail.elt));

@@ -11,6 +11,7 @@
   --on-accent: light-dark(#ffffff, #0d2019);
   --warning: light-dark(#fff2cc, #3d3213);
   --error: light-dark(#fde2df, #46201c);
+  --danger: light-dark(#b3261e, #ffb4ab);
   --done: light-dark(#d9f0e4, #17382b);
 }
 
@@ -89,14 +90,17 @@ button:disabled { opacity: 0.55; cursor: default; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
 .fields label { color: var(--muted); font-size: 0.875rem; }
 .fields .wide { grid-column: 1 / -1; }
-.fields input { display: block; width: 100%; margin-top: 0.2rem; font-size: 1rem; }
+.fields input, .fields select { display: block; width: 100%; margin-top: 0.2rem; font-size: 1rem; }
 .messages p { margin: 0 0 0.75rem; }
+/* Above the list, and in view while scrolling through it */
+#list-messages { position: sticky; top: 0.5rem; z-index: 1; }
 
 /* ── the bars for moving around ── */
 
 .bars {
   position: sticky;
   bottom: 0;
+  z-index: 2;
   order: 1;
   padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
@@ -139,7 +143,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .filter form { padding-bottom: 0.8rem; }
 
 .rows { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--surface); list-style: none; }
-.rows li {
+.rows li, .rows summary {
   display: grid;
   grid-template: "description amount" auto "category date" auto / 1fr auto;
   gap: 0.1rem 1rem;
@@ -150,6 +154,14 @@ button:disabled { opacity: 0.55; cursor: default; }
 .rows .amount { grid-area: amount; font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
 .rows time { grid-area: date; color: var(--muted); text-align: right; }
 .rows .category { grid-area: category; color: var(--muted); }
+/* An expense that opens to show the forms that change it */
+.rows .editable { display: block; padding: 0; }
+.rows summary { grid-template: "description amount open" auto "category date open" auto / 1fr auto auto; cursor: pointer; }
+.rows .open { grid-area: open; align-self: center; color: var(--accent); font-size: 0.875rem; }
+.changes { display: grid; gap: 0.6rem; min-width: 0; margin: 0; padding: 0.2rem 0.8rem 0.8rem; border: 0; }
+.changes .messages { margin-top: 0.75rem; }
+.changes button { width: 100%; }
+.danger { border-color: var(--danger); background: transparent; color: var(--danger); }
 .tag { display: inline-block; padding: 0 0.5rem; border: 1px solid var(--accent); border-radius: 1rem; color: var(--accent); font-size: 0.8rem; }
 
 .links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -185,6 +197,8 @@ button:disabled { opacity: 0.55; cursor: default; }
   }
   .pages a { padding: 0.7rem 0.6rem; font-size: 1rem; }
   .rows li { grid-template: "date description category amount" auto / 4rem 1fr 9rem 8rem; align-items: baseline; }
+  .rows summary { grid-template: "date description category amount open" auto / 4rem 1fr 9rem 8rem auto; align-items: baseline; }
   .rows time { text-align: left; }
+  #list-messages { top: 5rem; }
   .rows.full-dates li { grid-template-columns: 9rem 1fr 9rem 8rem; }
 }

@@ -1,0 +1,42 @@
+{# A refused change only replaces .messages, so what was typed stays. The list replaces both on success #}
+{% set address = "/expenses/" ~ expense.id ~ "?" ~ shown.query %}
+{# Both are disabled while either is saving. Without htmx, the method and action get an error page #}
+<fieldset class="changes">
+  <form id="edit-expense-{{ expense.id }}" method="post" action="{{ address }}" hx-patch="{{ address }}"
+        hx-target="#list-messages" hx-sync="closest fieldset:drop" hx-disabled-elt="closest fieldset"
+        autocomplete="off">
+    <div class="fields">
+      <label>Amount
+        <input name="amount" value="{{ "%.2f" | format(expense.amount) }}" inputmode="decimal" required>
+      </label>
+      <label>Date
+        <input type="date" name="date" value="{{ expense.date }}" required>
+      </label>
+      <label class="wide">Description
+        <input name="description" value="{{ expense.description }}">
+      </label>
+      <label class="wide">Category
+        <select name="category">
+          {% if expense.category not in categories.values() | sum(start=[]) %}
+          <option value="{{ expense.category }}" selected>{{ expense.category }} (not in config)</option>
+          {% endif %}
+          {% for bracket, names in categories.items() if names %}
+          <optgroup label="{{ bracket }}">
+            {% for name in names %}
+            <option value="{{ name }}" {%- if name == expense.category %} selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="messages"></div>
+    <button>Save changes</button>
+  </form>
+  <form id="delete-expense-{{ expense.id }}" method="post" action="{{ address }}" hx-delete="{{ address }}"
+        hx-target="#list-messages" hx-sync="closest fieldset:drop" hx-disabled-elt="closest fieldset"
+        hx-confirm="Delete {{ expense.description or "this expense" }} for {{ expense.amount | money }}?">
+    <div class="messages"></div>
+    <button class="danger">Delete</button>
+  </form>
+</fieldset>

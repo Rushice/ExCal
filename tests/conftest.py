@@ -160,6 +160,7 @@ def read_form(html, form_id):
 
     class Reader(HTMLParser):
         inside = False
+        select = None
 
         def handle_starttag(self, tag, attrs):
             attrs = dict(attrs)
@@ -172,6 +173,12 @@ def read_form(html, form_id):
                 is_choice = attrs.get("type") in ("checkbox", "radio")
                 if not is_choice or "checked" in attrs:
                     fields[attrs["name"]] = attrs.get("value", "")
+            elif tag == "select" and self.inside:
+                self.select = attrs["name"]
+            elif tag == "option" and self.inside:
+                # Without a selected option, a browser sends the first one
+                if "selected" in attrs or self.select not in fields:
+                    fields[self.select] = attrs["value"]
 
         def handle_endtag(self, tag):
             if tag == "form":
