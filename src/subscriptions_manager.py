@@ -1,7 +1,7 @@
 from calendar import monthrange
 from dataclasses import replace
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from amount import validate_amount
 from category_manager import CategoryManager
@@ -36,9 +36,16 @@ class SubscriptionsManager:
                 charges.append(replace(sub, id=None, date=date))
         return charges
 
-    def add_subscription(self, amount: float, category: str, description: str, date: str) -> Expense:
+    def add_subscription(
+        self,
+        amount: float,
+        category: str,
+        description: str,
+        date: str,
+        form_token: Optional[str] = None,
+    ) -> Expense:
         subscription = self._build(amount, category, description, date)
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             self.store.add_subscription(subscription)
         return subscription
 

@@ -5,10 +5,10 @@ from urllib.parse import urlencode
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from category import CONFIGURABLE_BRACKETS, Category
 from errors import DatabaseError, ExCalError
 from expense_tracker import SORT_KEYS, ExpenseTracker
 from periods import month_key, parse_month_key
+from web.forms import category_names
 
 
 class ListOptions(BaseModel):
@@ -37,14 +37,6 @@ class ShownMonth(ListOptions):
         return urlencode(options, doseq=True)
 
 
-def names_by_bracket(categories: List[Category]) -> Dict[str, List[str]]:
-    """The categories that an expense can be given, grouped for a form."""
-    return {
-        bracket: [category.name for category in categories if category.budget_bracket == bracket]
-        for bracket in CONFIGURABLE_BRACKETS
-    }
-
-
 def month_context(
     tracker: ExpenseTracker, month: str | None, options: ListOptions
 ) -> Dict[str, Any]:
@@ -60,7 +52,7 @@ def month_context(
         "view": view,
         "shown": shown,
         "sort_choices": list(SORT_KEYS),
-        "categories": names_by_bracket(tracker.category_manager.categories),
+        "categories": category_names(tracker.category_manager.categories),
     }
 
 

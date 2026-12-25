@@ -10,9 +10,9 @@ from category import Category
 from config import Config
 from errors import AlreadySavedError, ExCalError
 from printing import added_expense_message, deleted_expense_message, edited_expense_message
-from web.forms import FormToken, new_form_token
+from web.forms import FormToken, category_names, new_form_token
 from web.rendering import error_status, render
-from web.shown_month import ShownMonth, changed_month_context, names_by_bracket
+from web.shown_month import ShownMonth, changed_month_context
 from web.tracker import request_tracker
 
 router = APIRouter()
@@ -53,7 +53,7 @@ def add_form_context(
     return {
         "form": form or NewExpense(),
         "is_new_form": form is None,
-        "categories": names_by_bracket(categories),
+        "categories": category_names(categories),
     }
 
 

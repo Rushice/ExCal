@@ -174,13 +174,19 @@ def print_subscriptions(subscriptions: List[Expense]) -> None:
         _print_expense_line(subscription)
 
 
-def print_subscription_change(
+def subscription_change_message(
     action: Literal["Added", "Updated", "Deleted"], subscription: Expense
-) -> None:
-    print(
+) -> str:
+    return (
         f"✓ {action} subscription {subscription.description}: {format_money(subscription.amount)} "
         f"in {subscription.category}, starting {subscription.date}"
     )
+
+
+def print_subscription_change(
+    action: Literal["Added", "Updated", "Deleted"], subscription: Expense
+) -> None:
+    print(subscription_change_message(action, subscription))
 
 
 # ── piggy bank ────────────────────────────────────────────────────────────────
