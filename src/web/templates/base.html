@@ -7,6 +7,17 @@
   <title>{% block title %}{% endblock %} · ExCal</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
+  {# Show the app's errors, which htmx would ignore, and add nothing that the security policy blocks #}
+  <meta name="htmx-config" content='{
+    "responseHandling": [{"code": "204", "swap": false}, {"code": "[45]..", "swap": true, "error": true}, {"code": "...", "swap": true}],
+    "timeout": 20000,
+    "historyCacheSize": 0,
+    "includeIndicatorStyles": false,
+    "allowEval": false,
+    "allowScriptTags": false
+  }'>
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
 </head>
 <body>
   {# At the bottom on phones, within reach of a thumb, and at the top on wider screens #}

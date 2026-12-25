@@ -20,5 +20,6 @@
 
 {% block content %}
 <h1>{{ view.month | month_name }}</h1>
+{% include "add_expense.html" %}
 {% include "month_expenses.html" %}
 {% endblock %}

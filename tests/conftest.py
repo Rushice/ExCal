@@ -95,6 +95,19 @@ def break_saves(database):
 
 
 @pytest.fixture
+def repair_saves(database):
+    """Undo break_saves."""
+
+    def repair():
+        with closing(sqlite3.connect(database)) as connection:
+            triggers = connection.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+            for (name,) in triggers.fetchall():
+                connection.execute(f"DROP TRIGGER {name}")
+
+    return repair
+
+
+@pytest.fixture
 def client(make_tracker, tmp_path, monkeypatch):
     """Sends HTTP requests to the web app, which uses the same config and database as make_tracker."""
     # Only imported by tests that need it, as it is slow
@@ -103,7 +116,12 @@ def client(make_tracker, tmp_path, monkeypatch):
     from web.app import create_app
 
     monkeypatch.setattr(config_module, "app_folder", lambda: tmp_path)
-    return TestClient(create_app(), base_url="http://localhost", follow_redirects=False)
+    return TestClient(
+        create_app(),
+        base_url="http://localhost",
+        headers={"Origin": "http://localhost"},
+        follow_redirects=False,
+    )
 
 
 @pytest.fixture
@@ -117,6 +135,51 @@ def read_page(client):
         return visible_text(response.text)
 
     return read
+
+
+@pytest.fixture
+def submit(client):
+    """
+    Fill in one of a page's forms, found by its id, and send it as htmx would.
+
+    Fields that aren't given are sent as the page has them. None leaves a field out.
+    """
+
+    def send(html, form_id, **typed):
+        method, address, fields = read_form(html, form_id)
+        fields = {name: value for name, value in (fields | typed).items() if value is not None}
+        return client.request(method, address, data=fields, headers={"HX-Request": "true"})
+
+    return send
+
+
+def read_form(html, form_id):
+    """The method and address that a form is sent with, and what its fields hold."""
+    found = []
+    fields = {}
+
+    class Reader(HTMLParser):
+        inside = False
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "form":
+                self.inside = attrs.get("id") == form_id
+                if self.inside:
+                    [method] = {"hx-post", "hx-put", "hx-patch", "hx-delete"} & attrs.keys()
+                    found.append((method.removeprefix("hx-").upper(), attrs[method]))
+            elif tag == "input" and self.inside:
+                is_choice = attrs.get("type") in ("checkbox", "radio")
+                if not is_choice or "checked" in attrs:
+                    fields[attrs["name"]] = attrs.get("value", "")
+
+        def handle_endtag(self, tag):
+            if tag == "form":
+                self.inside = False
+
+    Reader().feed(html)
+    [(method, address)] = found
+    return method, address, fields
 
 
 def visible_text(html):

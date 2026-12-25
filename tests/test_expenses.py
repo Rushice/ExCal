@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from errors import ExCalError
+from errors import AlreadySavedError, ExCalError, NotFoundError
 from printing import print_added_expense, print_salary_change
 
 JAN = datetime(2024, 1, 1)
@@ -52,11 +52,19 @@ def test_delete_removes_only_the_chosen_expense(make_tracker):
     assert descriptions(make_tracker()) == ["a", "c"]
 
 
+def test_a_form_token_only_saves_once(make_tracker):
+    make_tracker().add_expense(5, "Food", "a", "2024-01-05", form_token="token 1")
+    with pytest.raises(AlreadySavedError, match="already saved"):
+        make_tracker().add_expense(6, "Food", "b", "2024-01-05", form_token="token 1")
+    make_tracker().add_expense(5, "Food", "c", "2024-01-05", form_token="token 2")
+    assert descriptions(make_tracker()) == ["a", "c"]
+
+
 @pytest.mark.parametrize("expense_id", [-1, 0, 4, 10**30])
 def test_delete_rejects_unknown_ids(make_tracker, expense_id):
     tracker = make_tracker()
     add_three(tracker)
-    with pytest.raises(ExCalError, match=f"^No expense with ID {expense_id}$"):
+    with pytest.raises(NotFoundError, match=f"^No expense with ID {expense_id}$"):
         tracker.delete_expense(expense_id)
     assert descriptions(make_tracker()) == ["a", "b", "c"]
 
@@ -169,7 +177,7 @@ def test_edit_changes_only_what_is_given(make_tracker, changes, expected):
 @pytest.mark.parametrize("expense_id", [-1, 0, 4, 10**30])
 def test_edit_rejects_unknown_ids(make_tracker, month_is_saved, expense_id):
     add_three(make_tracker())
-    with pytest.raises(ExCalError, match=f"^No expense with ID {expense_id}$"):
+    with pytest.raises(NotFoundError, match=f"^No expense with ID {expense_id}$"):
         make_tracker().edit_expense(expense_id, description="x", date="2024-02-01")
     assert descriptions(make_tracker()) == ["a", "b", "c"]
     assert not month_is_saved("2024", "2")

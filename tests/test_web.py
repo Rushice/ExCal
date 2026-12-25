@@ -57,6 +57,61 @@ def test_a_second_host_is_refused(client):
     assert client.get("/", headers=headers).status_code == 400
 
 
+CHANGES = ["POST", "PUT", "PATCH", "DELETE"]
+
+
+@pytest.mark.parametrize("method", CHANGES)
+@pytest.mark.parametrize(
+    "host, origin",
+    [
+        ("localhost:8000", "http://localhost:8000"),
+        ("LOCALHOST", "http://localhost"),
+        # HTTPS ends at Tailscale, so the server can't know the scheme
+        ("box.tail1234.ts.net", "https://box.tail1234.ts.net"),
+    ],
+)
+def test_changes_from_the_apps_own_pages_are_let_through(client, method, host, origin):
+    headers = {"Host": host, "Origin": origin}
+    assert client.request(method, "/nowhere", headers=headers).status_code == 404
+
+
+@pytest.mark.parametrize("method", CHANGES)
+@pytest.mark.parametrize(
+    "origin",
+    [
+        None,
+        "null",
+        "",
+        "http://evil.example",
+        "http://localhost",
+        "http://localhost:9000",
+        "http://127.0.0.1:8000",
+        "http://localhost:8000.evil.example",
+        "http://evil.example/localhost:8000",
+        "http://evil.example@localhost:8000",
+        "localhost:8000",
+    ],
+)
+def test_changes_from_elsewhere_are_refused(client, method, origin):
+    del client.headers["Origin"]
+    headers = {"Host": "localhost:8000"} | ({} if origin is None else {"Origin": origin})
+    response = client.request(method, "/expenses", headers=headers)
+    assert response.status_code == 403
+    assert "only accepts changes from its own pages" in response.text
+
+
+def test_a_second_origin_is_refused(client):
+    del client.headers["Origin"]
+    headers = [("Origin", "http://localhost"), ("Origin", "http://evil.example")]
+    assert client.post("/expenses", headers=headers).status_code == 403
+
+
+def test_viewing_needs_no_origin(client):
+    del client.headers["Origin"]
+    assert client.get("/").status_code == 200
+    assert client.get("/", headers={"Origin": "null"}).status_code == 200
+
+
 # ── headers and files ─────────────────────────────────────────────────────────
 
 
@@ -80,7 +135,8 @@ def test_pages_load_everything_from_the_app(tracker, client):
         response = client.get(file)
         assert response.status_code == 200
         # The name that marks a file as SVG looks like an address, but is never loaded
-        assert "//" not in response.text.replace("http://www.w3.org/2000/svg", "")
+        text = response.text.replace("http://www.w3.org/2000/svg", "")
+        assert not re.search(r"""(https?:|["'`(])//""", text)
 
 
 def test_there_are_no_generated_api_pages(client):
@@ -104,6 +160,13 @@ def test_a_broken_config_gets_a_readable_page(read_page, tmp_path):
 def test_an_unusable_database_gets_a_readable_page(read_page, database):
     database.write_text("Dear diary, this is not a database.\n" * 100)
     assert f"Could not use the database {database}: file is not a database" in (
+        read_page("/", status=500)
+    )
+
+
+def test_a_failed_upgrade_gets_a_readable_page(read_page, version_1_database, monkeypatch):
+    monkeypatch.setattr(store, "STEPS", (store.STEPS[0], ("INSERT INTO nowhere VALUES (1)",)))
+    assert f"Could not upgrade the database {version_1_database}, so it was left as it was" in (
         read_page("/", status=500)
     )
 
@@ -155,6 +218,16 @@ def test_creating_the_database_is_logged_at_startup(start, database, caplog):
     start()
     assert database.exists()
     assert f"Creating database {database}" in caplog.messages
+
+
+def test_upgrading_the_database_is_logged_at_startup(start, version_1_database, fixed_now, caplog):
+    caplog.set_level(logging.INFO)
+    start()
+    copy = version_1_database.with_name("excal-v1-2024-03-15.db")
+    assert copy.exists()
+    assert (
+        f"Upgraded the database {version_1_database}. A copy from before the upgrade is at {copy}"
+    ) in caplog.messages
 
 
 @pytest.mark.parametrize("text", ["database = ''", "database = 'config.toml/x.db'"])
