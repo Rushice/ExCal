@@ -1,4 +1,3 @@
-import json
 from datetime import datetime
 
 import pytest
@@ -48,26 +47,27 @@ def test_unclear_names_are_never_guessed(text, message):
         match_name(text, NAMES)
 
 
-def test_add_saves_the_full_name_and_reports_it(tracker, capsys):
-    print_added_expense(tracker.add_expense(5, "foo", "lunch", "2024-01-02"))
+def test_add_saves_the_full_name_and_reports_it(make_tracker, capsys):
+    print_added_expense(make_tracker().add_expense(5, "foo", "lunch", "2024-01-02"))
     assert "✓ Added $5.00 to Food" in capsys.readouterr().out
-    assert tracker.get_expenses(datetime(2024, 1, 1))[0].category == "Food"
+    assert make_tracker().get_expenses(datetime(2024, 1, 1))[0].category == "Food"
 
 
-def test_typos_are_not_saved(tracker, data_dir):
+def test_typos_are_not_saved(tracker, make_tracker, month_is_saved):
     with pytest.raises(ExCalError, match="Did you mean Food"):
         tracker.add_expense(5, "Fod", "lunch", "2024-01-02")
     with pytest.raises(ExCalError, match="Did you mean Bills"):
         tracker.subscriptions_manager.add_subscription(5, "Bils", "Gym", "2024-01-02")
-    assert list(data_dir.iterdir()) == []
+    assert not month_is_saved("2024", "1")
+    assert make_tracker().subscriptions_manager.subscriptions == []
 
 
-def test_subscriptions_save_the_full_name(tracker, data_dir):
+def test_subscriptions_save_the_full_name(tracker, make_tracker):
     manager = tracker.subscriptions_manager
     manager.add_subscription(5, "bill", "Gym", "2024-01-02")
     manager.update_subscription(0, 5, "foo", "Meals", "2024-01-02")
-    [saved] = json.loads((data_dir / "subscriptions.json").read_text())
-    assert saved["category"] == "Food"
+    [saved] = make_tracker().subscriptions_manager.subscriptions
+    assert saved.category == "Food"
 
 
 def test_view_filter_matches_the_same_way(tracker, capsys):

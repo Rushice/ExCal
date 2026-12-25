@@ -1,9 +1,7 @@
-import json
 from datetime import datetime
 
 import pytest
 
-import storage
 from errors import ExCalError
 from printing import print_added_expense, print_salary_change
 
@@ -19,13 +17,6 @@ def add_three(tracker):
         tracker.add_expense(5, "Food", name, "2024-01-02")
 
 
-def break_replace(monkeypatch):
-    def fail(*args):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(storage.os, "replace", fail)
-
-
 def test_expenses_and_salary_survive_a_restart(make_tracker):
     first = make_tracker()
     first.set_salary(4000, "2024", "1")
@@ -37,6 +28,7 @@ def test_expenses_and_salary_survive_a_restart(make_tracker):
     assert second.get_salary(JAN) == 4000
 
 
+@pytest.mark.json_files
 @pytest.mark.parametrize(
     "content",
     [b"", b'{"salary": 4000, "expenses": [{"amo', b"[]", b'{"expenses": [{"amount": 1}]}', b"\xff"],
@@ -53,10 +45,9 @@ def test_corrupt_month_is_never_overwritten(tracker, data_dir, content):
     assert path.read_bytes() == content
 
 
-def test_failed_save_keeps_old_data(tracker, data_dir, monkeypatch):
+def test_failed_save_keeps_old_data(tracker, make_tracker, break_saves):
     tracker.add_expense(5, "Food", "kept", "2024-01-02")
-    before = (data_dir / "2024-01").read_bytes()
-    break_replace(monkeypatch)
+    break_saves()
 
     with pytest.raises(ExCalError, match="disk full"):
         tracker.add_expense(6, "Food", "lost", "2024-01-03")
@@ -65,10 +56,17 @@ def test_failed_save_keeps_old_data(tracker, data_dir, monkeypatch):
     with pytest.raises(ExCalError, match="disk full"):
         tracker.set_salary(100, "2024", "1")
 
-    assert (data_dir / "2024-01").read_bytes() == before
-    assert [p.name for p in data_dir.iterdir()] == ["2024-01"]
-    assert descriptions(tracker) == ["kept"]
-    assert tracker.get_salary(JAN) == 0
+    for run in (tracker, make_tracker()):
+        assert descriptions(run) == ["kept"]
+        assert run.get_salary(JAN) == 0
+
+
+@pytest.mark.json_files
+def test_failed_save_leaves_no_temporary_file(tracker, data_dir, break_saves):
+    break_saves()
+    with pytest.raises(ExCalError, match="disk full"):
+        tracker.add_expense(6, "Food", "lost", "2024-01-03")
+    assert list(data_dir.iterdir()) == []
 
 
 def test_delete_removes_only_the_chosen_expense(make_tracker):
@@ -88,24 +86,28 @@ def test_delete_rejects_unknown_ids(make_tracker, expense_id):
 
 
 @pytest.mark.parametrize("amount", [float("nan"), float("inf"), 0, -5, 0.001])
-def test_add_rejects_bad_amounts(tracker, data_dir, amount):
+def test_add_rejects_bad_amounts(tracker, month_is_saved, amount):
     with pytest.raises(ExCalError, match="Amount"):
         tracker.add_expense(amount, "Food", "bad", "2024-01-02")
-    assert list(data_dir.iterdir()) == []
+    assert not month_is_saved("2024", "1")
 
 
 @pytest.mark.parametrize("amount", [float("nan"), float("inf"), -1, -0.001])
-def test_salary_rejects_bad_amounts(tracker, data_dir, amount):
+def test_salary_rejects_bad_amounts(tracker, month_is_saved, amount):
     with pytest.raises(ExCalError, match="Amount"):
         tracker.set_salary(amount, "2024", "1")
-    assert list(data_dir.iterdir()) == []
+    assert not month_is_saved("2024", "1")
 
 
-def test_salary_can_be_zero(tracker, data_dir):
-    tracker.set_salary(0, "2024", "1")
-    assert json.loads((data_dir / "2024-01").read_text())["salary"] == 0
+def test_salary_can_be_zero(make_tracker, month_is_saved):
+    make_tracker().set_salary(0, "2024", "1")
+    assert month_is_saved("2024", "1")
+    make_tracker().set_salary(4000, "2024", "1")
+    make_tracker().set_salary(0, "2024", "1")
+    assert make_tracker().get_salary(JAN) == 0
 
 
+@pytest.mark.json_files
 @pytest.mark.parametrize(
     "content, reason",
     [
@@ -132,6 +134,7 @@ def test_wrong_types_are_reported_as_corrupt(tracker, data_dir, content, reason)
     assert path.read_text() == content
 
 
+@pytest.mark.json_files
 def test_missing_salary_counts_as_zero(tracker, data_dir):
     (data_dir / "2024-01").write_text('{"salary": null, "expenses": []}')
     tracker.set_salary(5, "2024", "1")

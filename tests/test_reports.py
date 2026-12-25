@@ -39,6 +39,7 @@ def test_warnings_come_with_the_result(tracker):
     ]
 
 
+@pytest.mark.json_files
 def test_warnings_come_with_an_error_that_follows_them(tracker, data_dir):
     tracker.set_salary(1000, "2024", "3")
     (data_dir / "2024-01").write_text("[]")
