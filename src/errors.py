@@ -14,6 +14,18 @@ class ExCalError(ValueError):
         self.warnings: List[str] = []
 
 
+class ConfigError(ExCalError):
+    """The config can't be used."""
+
+
+class DatabaseError(ExCalError):
+    """The database can't be used."""
+
+
+class DatabaseBusyError(DatabaseError):
+    """Another program is using the database, so trying again may work."""
+
+
 @contextmanager
 def warnings_kept(warnings: List[str]) -> Iterator[None]:
     """Attach the warnings found so far to an ExCalError raised in the block."""

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% set active_page = "month" %}
+{% block title %}{{ view.month | month_name }}{% endblock %}
+
+{% block switcher %}
+{% with address = "/month", field = "month", unit = "month", shown = view.month, previous = view.previous, next = view.next %}
+{% include "_switcher.html" %}
+{% endwith %}
+{% endblock %}
+
+{% block content %}
+<h1>{{ view.month | month_name }}</h1>
+{% include "month_expenses.html" %}
+<p class="links"><a class="button" href="/summary/{{ view.month }}">Summary for {{ view.month | month_name }}</a></p>
+{% endblock %}

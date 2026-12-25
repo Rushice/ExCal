@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import List, Optional
 
 from expense import Expense
+from periods import Period
 
 
 @dataclass
@@ -55,6 +56,33 @@ class ExpenseList:
     @property
     def has_piggy_bank_purchases(self) -> bool:
         return any(e.from_piggy_bank for e in self.rows)
+
+
+@dataclass
+class MonthView:
+    """Everything the web app shows for one month. Months are given as YYYY-MM."""
+
+    month: str
+    # The months beside it, or None if ExCal can't use them
+    previous: Optional[str]
+    next: Optional[str]
+    is_saved: bool
+    expenses: ExpenseList
+    salary: float
+    # What saving something in the month would add to it. Empty if it is already saved
+    coming_subscriptions: List[Expense]
+    # The categories to filter by, and those of them that were asked for
+    category_choices: List[str]
+    chosen_categories: List[str]
+
+
+@dataclass
+class PiggyBankView:
+    """The balance now, and what the current month (as YYYY-MM) has deposited so far."""
+
+    month: str
+    balance: float
+    deposited: float
 
 
 @dataclass
@@ -126,3 +154,14 @@ class Summary:
     @property
     def is_empty(self) -> bool:
         return not self.brackets
+
+
+@dataclass
+class SummaryView:
+    """A summary, and where to go from it."""
+
+    period: Period
+    # The months or years beside it as YYYY-MM or YYYY, or None if ExCal can't use them
+    previous: Optional[str]
+    next: Optional[str]
+    summary: Summary

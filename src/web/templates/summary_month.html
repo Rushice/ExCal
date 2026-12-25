@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% set active_page = "summary" %}
+{% set month = view.period.key %}
+{% block title %}Summary for {{ month | month_name }}{% endblock %}
+
+{% block switcher %}
+{% with address = "/summary", field = "period", unit = "month", shown = month, previous = view.previous, next = view.next %}
+{% include "_switcher.html" %}
+{% endwith %}
+{% endblock %}
+
+{% block content %}
+<h1>Summary for {{ month | month_name }}</h1>
+{% with summary = view.summary, name = month | month_name %}{% include "_summary.html" %}{% endwith %}
+<p class="links">
+  <a class="button" href="/month/{{ month }}">Expenses in {{ month | month_name }}</a>
+  <a class="button" href="/summary/{{ view.period.year }}">Summary for {{ view.period.year }}</a>
+</p>
+{% endblock %}

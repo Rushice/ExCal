@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% set active_page = "summary" %}
+{% set year = view.period.year %}
+{% block title %}Summary for {{ year }}{% endblock %}
+
+{% block switcher %}
+{% with address = "/summary", field = "period", unit = "year", shown = year, previous = view.previous, next = view.next %}
+{% include "_switcher.html" %}
+{% endwith %}
+{% endblock %}
+
+{% block content %}
+<h1>Summary for {{ year }}</h1>
+{% with summary = view.summary, name = year %}{% include "_summary.html" %}{% endwith %}
+<h2>Months in {{ year }}</h2>
+<p class="links">
+  {% for number in range(1, 13) %}
+  {% set month = "%d-%02d" | format(year, number) %}
+  <a class="button" href="/summary/{{ month }}" aria-label="Summary for {{ month | month_name }}">{{ (month | month_name)[:3] }}</a>
+  {% endfor %}
+</p>
+{% endblock %}

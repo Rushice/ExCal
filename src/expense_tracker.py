@@ -1,6 +1,7 @@
 import math
+from contextlib import contextmanager
 from datetime import datetime
-from typing import List, Optional, Set
+from typing import Dict, Iterator, List, Optional, Set
 
 from amount import format_money, validate_amount
 from category_manager import CategoryManager, match_name
@@ -8,10 +9,28 @@ from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError, warnings_kept
 from expense import Expense
-from periods import month_key, months_between, parse_month_start, parse_year, saved_months_between
+from periods import (
+    month_key,
+    months_between,
+    parse_month_key,
+    parse_month_start,
+    parse_period_key,
+    parse_year,
+    saved_months_between,
+    shift_month,
+)
 from piggy_bank import PiggyBank
 from reports import ReportPeriod, missing_month_warnings, missing_salary_warning, summarise
-from results import AmountChange, Deposit, ExpenseList, MonthSalary, Summary
+from results import (
+    AmountChange,
+    Deposit,
+    ExpenseList,
+    MonthSalary,
+    MonthView,
+    PiggyBankView,
+    Summary,
+    SummaryView,
+)
 from store import Store
 from subscriptions_manager import SubscriptionsManager
 
@@ -62,8 +81,12 @@ class ExpenseTracker:
         if self.store.is_saved_month(key):
             return
         self.store.add_month(key)
-        for charge in self.subscriptions_manager.get_subscriptions_for_month(month.year, month.month):
+        for charge in self._new_charges(month):
             self.store.add_expense(key, charge)
+
+    def _new_charges(self, month: datetime) -> List[Expense]:
+        """The subscriptions that saving the month for the first time adds to it."""
+        return self.subscriptions_manager.get_subscriptions_for_month(month.year, month.month)
 
     def _saved_months(self) -> List[datetime]:
         """The saved months, in order."""
@@ -120,28 +143,77 @@ class ExpenseTracker:
                 raise ExCalError("Use either --from/--to or -y/-m, not both")
             else:
                 period = self._date_range(from_date, to_date)
-
-            first, last = period.first, period.last
-            filtered = bool(categories) or first is not None
             with warnings_kept(period.warnings):
-                rows = [e for m in period.months for e in self.get_expenses(m)]
+                expenses = [e for m in period.months for e in self.get_expenses(m)]
+                wanted = self._match_categories(categories or [], expenses)
+                return self._list_expenses(period, expenses, wanted, sort, reverse)
 
-                if categories:
-                    wanted = self._match_categories(categories, rows)
-                    rows = [e for e in rows if e.category.casefold() in wanted]
-                if first is not None:
-                    rows = [e for e in rows if e.date >= first]
-                if last is not None:
-                    rows = [e for e in rows if e.date <= last]
+    def view_month(
+        self,
+        month: Optional[str] = None,
+        categories: Optional[List[str]] = None,
+        sort: Optional[str] = None,
+        reverse: bool = False,
+    ) -> MonthView:
+        """Return everything about a month, given as YYYY-MM, as it is at one moment."""
+        target = parse_month_key(month)
+        if sort is not None and sort not in SORT_KEYS:
+            *others, last = SORT_KEYS
+            raise ExCalError(f"Can't sort by '{sort}'. Use {', '.join(others)} or {last}")
 
-                if sort is not None:
-                    rows.sort(key=SORT_KEYS[sort], reverse=reverse)
-                elif reverse:
-                    rows.reverse()
+        with self.store.read_transaction():
+            period = self._month_period(target)
+            is_saved = bool(period.months)
+            in_month = self.get_expenses(target)
+            with warnings_kept(period.warnings):
+                wanted = self._match_categories(categories or [], in_month)
+                expenses = self._list_expenses(period, in_month, wanted, sort, reverse)
+            coming = [] if is_saved else self._new_charges(target)
+            salary = self.get_salary(target)
 
-                # Deposits are a monthly total with no date or category, so filters can't
-                # pick them
-                deposited = 0 if filtered else sum(self.get_deposits(m) for m in period.months)
+        choices = self._known_categories(in_month)
+        previous, following = shift_month(target, -1), shift_month(target, 1)
+        return MonthView(
+            month=month_key(target),
+            previous=previous and month_key(previous),
+            next=following and month_key(following),
+            is_saved=is_saved,
+            expenses=expenses,
+            salary=salary,
+            coming_subscriptions=coming,
+            category_choices=choices,
+            chosen_categories=[name for name in choices if name.casefold() in wanted],
+        )
+
+    def _list_expenses(
+        self,
+        period: ReportPeriod,
+        expenses: List[Expense],
+        wanted: Set[str],
+        sort: Optional[str],
+        reverse: bool,
+    ) -> ExpenseList:
+        """
+        Choose and sort the period's expenses, which are those in all of its months.
+
+        The wanted categories come from _match_categories, and none means all of them.
+        Call it in the transaction that read the expenses.
+        """
+        first, last = period.first, period.last
+        filtered = bool(wanted) or first is not None
+        rows = [e for e in expenses if not wanted or e.category.casefold() in wanted]
+        if first is not None:
+            rows = [e for e in rows if e.date >= first]
+        if last is not None:
+            rows = [e for e in rows if e.date <= last]
+
+        if sort is not None:
+            rows.sort(key=SORT_KEYS[sort], reverse=reverse)
+        elif reverse:
+            rows.reverse()
+
+        # Deposits are a monthly total with no date or category, so filters can't pick them
+        deposited = 0 if filtered else sum(self.get_deposits(m) for m in period.months)
         return ExpenseList(rows, filtered, deposited, period.warnings)
 
     def set_salary(
@@ -202,6 +274,12 @@ class ExpenseTracker:
             self.piggy_bank.adjust(amount - old_total)
         return AmountChange(old_total, amount, key)
 
+    def view_piggy_bank(self) -> PiggyBankView:
+        """Return the balance and the current month's deposits, as they are at one moment."""
+        month = parse_month_key(None)
+        with self.store.read_transaction():
+            return PiggyBankView(month_key(month), self.piggy_bank.balance, self.get_deposits(month))
+
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> Summary:
         with self.store.read_transaction():
             period = self._period(year, month)
@@ -231,15 +309,25 @@ class ExpenseTracker:
                     self.piggy_bank.balance,
                 )
 
+    def view_period_summary(self, period: str) -> SummaryView:
+        """Return the summary of a month given as YYYY-MM, or a year given as YYYY."""
+        target = parse_period_key(period)
+        month = None if target.month is None else str(target.month)
+        summary = self.view_summary(str(target.year), month)
+        previous, following = target.shift(-1), target.shift(1)
+        return SummaryView(
+            period=target,
+            previous=previous and previous.key,
+            next=following and following.key,
+            summary=summary,
+        )
+
     # ── choosing what to report on ────────────────────────────────────────────
 
     def _period(self, year: Optional[str], month: Optional[str]) -> ReportPeriod:
         """Return the chosen month, or all of the year if it is given without a month."""
         if year is None or month is not None:
-            target = parse_month_start(year, month)
-            if target in self._saved_months():
-                return ReportPeriod(month_key(target), [target], [])
-            return ReportPeriod(month_key(target), [], missing_month_warnings([target]))
+            return self._month_period(parse_month_start(year, month))
 
         number = parse_year(year)
         start, end = datetime(number, 1, 1), datetime(number, 12, 1)
@@ -247,6 +335,11 @@ class ExpenseTracker:
         warnings = self._unsaved_month_warnings(start, min(end, datetime.now()))
         months = saved_months_between(start, end, self._saved_months())
         return ReportPeriod(str(number), months, warnings)
+
+    def _month_period(self, month: datetime) -> ReportPeriod:
+        if self.store.is_saved_month(month_key(month)):
+            return ReportPeriod(month_key(month), [month], [])
+        return ReportPeriod(month_key(month), [], missing_month_warnings([month]))
 
     def _date_range(self, from_date: Optional[str], to_date: Optional[str]) -> ReportPeriod:
         if from_date is None:
@@ -274,6 +367,21 @@ class ExpenseTracker:
         Categories that are only used by the given expenses are accepted too, so
         that expenses can still be found after their category leaves the config.
         """
-        known = [c.name for c in self.category_manager.categories]
-        known += [e.category for e in expenses]
+        known = self._known_categories(expenses)
         return {match_name(name, known).casefold() for name in names}
+
+    def _known_categories(self, expenses: List[Expense]) -> List[str]:
+        """The names in the config, then those that only the given expenses use."""
+        known: Dict[str, str] = {}
+        for name in [c.name for c in self.category_manager.categories] + [e.category for e in expenses]:
+            known.setdefault(name.casefold(), name)
+        return list(known.values())
+
+
+@contextmanager
+def open_tracker(config: Config) -> Iterator[ExpenseTracker]:
+    """Open the config's database for one command or request, and close it afterwards."""
+    with Store(config.database) as store:
+        category_manager = CategoryManager(config)
+        subscriptions_manager = SubscriptionsManager(store, category_manager)
+        yield ExpenseTracker(config, store, subscriptions_manager, category_manager)
