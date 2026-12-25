@@ -160,21 +160,21 @@ $ salary -a 1000 -m 3
 $ view -y 2024 -c Nope
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
 Error: Category Nope does not exist. Use 'categories' to list them
-$ drop piggy_bank
+$ drop piggy_bank balance_cents
 $ summary -y 2024
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
 Warning: No salary set for 2024-01. Goals and remaining budget will look worse than they are.
-Error: Could not use the database <app>/excal.db: no such table: piggy_bank
-$ drop expenses
+Error: Could not use the database <app>/excal.db: no such column: balance_cents
+$ drop expenses amount_cents
 $ view -y 2024
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
-Error: Could not use the database <app>/excal.db: no such table: expenses
+Error: Could not use the database <app>/excal.db: no such column: amount_cents
 $ view --from 2024-01-01
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
-Error: Could not use the database <app>/excal.db: no such table: expenses
+Error: Could not use the database <app>/excal.db: no such column: amount_cents
 $ summary -y 2024
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
-Error: Could not use the database <app>/excal.db: no such table: expenses
+Error: Could not use the database <app>/excal.db: no such column: amount_cents
 """,
     "summary against goals": """\
 $ salary
@@ -387,7 +387,7 @@ def replay(tmp_path, database, monkeypatch, capsys):
             produced += line + "\n"
             if words[0] == "drop":  # Not a command: breaks the database
                 with closing(sqlite3.connect(database)) as connection:
-                    connection.execute(f"DROP TABLE {words[1]}")
+                    connection.execute(f"ALTER TABLE {words[1]} DROP COLUMN {words[2]}")
                 continue
             try:
                 main.main(words)

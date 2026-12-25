@@ -66,7 +66,7 @@ def test_subscriptions_save_the_full_name(tracker, make_tracker):
     manager = tracker.subscriptions_manager
     manager.add_subscription(5, "bill", "Gym", "2024-01-02")
     manager.update_subscription(1, 5, "foo", "Meals", "2024-01-02")
-    [(_, saved)] = make_tracker().subscriptions_manager.subscriptions
+    [saved] = make_tracker().subscriptions_manager.subscriptions
     assert saved.category == "Food"
 
 

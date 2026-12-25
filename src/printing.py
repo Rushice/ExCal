@@ -1,7 +1,7 @@
 """Printing the results of commands on the command line."""
 
 from pathlib import Path
-from typing import Iterable, List, Literal, Tuple
+from typing import Iterable, List, Literal
 
 from amount import format_money
 from category import Category
@@ -53,18 +53,18 @@ def print_expense_list(expenses: ExpenseList) -> None:
 def _print_expense_table(expenses: ExpenseList) -> None:
     print(f"\n{'ID':<5} {'Date':<12} {'Category':<20} {'Amount':<10} {'Description'}")
     print("-" * 80)
-    for expense_id, expense in expenses.rows:
-        _print_expense_line(expense_id, expense)
+    for expense in expenses.rows:
+        _print_expense_line(expense)
     print("-" * 80)
     print(f"Total Expenses: {format_money(expenses.total)}")
     if expenses.has_piggy_bank_purchases:
         print(f"Budgeted: {format_money(expenses.budgeted_total)}")
 
 
-def _print_expense_line(expense_id: int, expense: Expense) -> None:
+def _print_expense_line(expense: Expense) -> None:
     marker = " (paid from piggy bank)" if expense.from_piggy_bank else ""
     print(
-        f"{expense_id:<5} {expense.date:<12} {expense.category:<20} "
+        f"{expense.id:<5} {expense.date:<12} {expense.category:<20} "
         f"${expense.amount:<10,.2f} {expense.description}{marker}"
     )
 
@@ -136,13 +136,13 @@ def _print_piggy_bank_activity(activity: PiggyBankActivity) -> None:
 # ── subscriptions ─────────────────────────────────────────────────────────────
 
 
-def print_subscriptions(subscriptions: List[Tuple[int, Expense]]) -> None:
+def print_subscriptions(subscriptions: List[Expense]) -> None:
     if not subscriptions:
         print("No subscriptions yet.")
         return
     print("Subscriptions:")
-    for subscription_id, subscription in subscriptions:
-        _print_expense_line(subscription_id, subscription)
+    for subscription in subscriptions:
+        _print_expense_line(subscription)
 
 
 def print_subscription_change(

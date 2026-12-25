@@ -14,7 +14,7 @@ def test_reports_return_data_and_print_nothing(tracker, capsys):
     tracker.add_expense(50, "Bills", "trip", "2024-03-03", from_piggy_bank=True)
 
     expenses = tracker.view_all_expenses()
-    assert [(i, e.description) for i, e in expenses.rows] == [(1, "lunch"), (2, "trip")]
+    assert [(e.id, e.description) for e in expenses.rows] == [(1, "lunch"), (2, "trip")]
     assert (expenses.total, expenses.budgeted_total, expenses.deposited) == (550, 500, 200)
 
     summary = tracker.view_summary()

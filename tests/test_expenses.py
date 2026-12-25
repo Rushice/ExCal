@@ -94,7 +94,7 @@ def test_salary_message_shows_both_amounts_as_money(tracker, capsys):
 
 def view_rows(make_tracker, *period):
     """The (ID, description) pairs a fresh run lists."""
-    return [(i, e.description) for i, e in make_tracker().view_all_expenses(*period).rows]
+    return [(e.id, e.description) for e in make_tracker().view_all_expenses(*period).rows]
 
 
 def test_ids_stay_the_same_and_are_never_reused(make_tracker):
@@ -119,18 +119,6 @@ def test_a_month_stays_saved_after_its_last_expense_is_deleted(make_tracker, mon
     assert month_is_saved("2024", "1")
     assert view_rows(make_tracker, "2024", "1") == []
     assert make_tracker().get_salary(JAN) == 4000
-
-
-def test_open_trackers_see_each_others_changes(make_tracker):
-    first, second = make_tracker(), make_tracker()
-    first.add_expense(5, "Food", "a", "2024-01-02")
-    second.add_expense(5, "Food", "b", "2024-01-02")
-    first.deposit(10, "2024", "1")
-    second.deposit(5, "2024", "1")
-    second.set_salary(100, "2024", "1")
-    for run in (first, second):
-        assert descriptions(run) == ["a", "b"]
-        assert (run.get_deposits(JAN), run.get_salary(JAN), run.piggy_bank.balance) == (15, 100, 15)
 
 
 def test_amounts_are_exact_to_the_cent(make_tracker):

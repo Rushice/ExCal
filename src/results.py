@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 from expense import Expense
 
@@ -36,8 +36,7 @@ class Deposit:
 class ExpenseList:
     """Expenses chosen by period, category or date, in the order asked for."""
 
-    # Each expense with the ID that delete expects
-    rows: List[Tuple[int, Expense]]
+    rows: List[Expense]
     # Whether a category or date range left some expenses out
     filtered: bool
     # Deposits in the period. Always 0 if filtered, as they have no date or category
@@ -46,16 +45,16 @@ class ExpenseList:
 
     @property
     def total(self) -> float:
-        return sum(e.amount for _, e in self.rows)
+        return sum(e.amount for e in self.rows)
 
     @property
     def budgeted_total(self) -> float:
         """The part of the total that counts against the budget, as in the summary."""
-        return sum(e.amount for _, e in self.rows if e.is_budgeted)
+        return sum(e.amount for e in self.rows if e.is_budgeted)
 
     @property
     def has_piggy_bank_purchases(self) -> bool:
-        return any(e.from_piggy_bank for _, e in self.rows)
+        return any(e.from_piggy_bank for e in self.rows)
 
 
 @dataclass

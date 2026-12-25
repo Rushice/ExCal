@@ -1,10 +1,14 @@
 """The SQLite database that holds all of ExCal's data. No other module knows about SQL."""
 
+import os
+import shutil
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Iterator, List, Optional, Tuple
+from tempfile import TemporaryDirectory
+from typing import Iterator, List, Optional
+from urllib.parse import quote
 
 from errors import ExCalError
 from expense import Expense
@@ -53,9 +57,19 @@ SCHEMA = (
     f"PRAGMA user_version = {SCHEMA_VERSION}",
 )
 
+TABLES = {"months", "expenses", "subscriptions", "piggy_bank"}
+
 BUSY_TIMEOUT = 5  # Seconds to wait for another program to finish saving
 
 MAX_INTEGER = 2**63 - 1  # The largest SQLite can hold
+
+# A subscription is an Expense dated on its start date
+SELECT_EXPENSES = (
+    "SELECT id, amount_cents, category, description, date, from_piggy_bank FROM expenses"
+)
+SELECT_SUBSCRIPTIONS = (
+    "SELECT id, amount_cents, category, description, start_date FROM subscriptions"
+)
 
 
 class Store:
@@ -77,26 +91,27 @@ class Store:
         except OSError as e:
             raise ExCalError(f"Could not create the folder for the database {path}: {e}") from e
 
+        is_new = self._check_if_new()
         with self._errors_explained():
             # No isolation level, so that transactions only start and end where we say
             self._connection = sqlite3.connect(
                 path, timeout=BUSY_TIMEOUT, isolation_level=None
             )
         try:
-            self._prepare()
+            self._prepare(is_new)
         except BaseException:
             self.close()
             raise
 
-    def _prepare(self) -> None:
+    def _prepare(self, is_new: bool) -> None:
         """Set up the connection, and the tables if the database is new."""
         self._execute("PRAGMA foreign_keys = ON")
-        with self.read_transaction():
-            is_new = self._check_if_new()
         self._turn_on_wal()
         if is_new:
             with self.write_transaction():
-                is_new = self._check_if_new()  # Another program may have just created them
+                # Another program may have just created them
+                with self._errors_explained():
+                    is_new = self._check_tables(self._connection)
                 if is_new:
                     for statement in SCHEMA:
                         self._execute(statement)
@@ -120,31 +135,59 @@ class Store:
         """
         Tell whether the database still needs its tables. Refuse one that ExCal can't use.
 
-        Call it in a transaction, so that another program can't create the tables partway.
+        This leaves the database's files as they are, including any -wal or -journal file.
+        Normally SQLite may move changes from those into the main file, or delete them, as
+        soon as it reads or closes a database, even if it isn't ExCal's.
         """
-        [(version,)] = self._execute("PRAGMA user_version")
+        if not self.path.exists():
+            return True
+        path = self.path.resolve()  # SQLite looks for the other files beside the real one
+        journal, wal = (path.with_name(path.name + suffix) for suffix in ("-journal", "-wal"))
+        with self._errors_explained():
+            while True:
+                # Without those files there is nothing to move, and only a connection that
+                # can write tidies up the ones it adds
+                mode = "ro" if journal.exists() or wal.exists() else "rw"
+                try:
+                    return self._check_file(path, mode)
+                except sqlite3.Error as e:
+                    if getattr(e, "sqlite_errorcode", 0) != sqlite3.SQLITE_READONLY_ROLLBACK:
+                        raise
+                # A program stopped partway through saving. SQLite has to undo that before it
+                # can read the database, so let it do so in a copy
+                with TemporaryDirectory() as folder:
+                    copy = Path(folder) / path.name
+                    try:
+                        # The journal goes first, so that it can still undo everything in the
+                        # copy if another program undoes it in the original meanwhile
+                        for file in (journal, wal, path):
+                            if file != wal or wal.exists():
+                                shutil.copyfile(file, copy.with_name(file.name))
+                    except FileNotFoundError:
+                        continue  # Another program has just finished with one of them
+                    return self._check_file(copy, "rw")
+
+    def _check_file(self, path: Path, mode: str) -> bool:
+        with closing(sqlite3.connect(_to_uri(path, mode), timeout=BUSY_TIMEOUT, uri=True)) as file:
+            file.execute("BEGIN")  # So that another program can't create the tables partway
+            return self._check_tables(file)
+
+    def _check_tables(self, connection: sqlite3.Connection) -> bool:
+        """Do the check itself. Call it in a transaction."""
+        [(version,)] = connection.execute("PRAGMA user_version")
         if version > SCHEMA_VERSION:
-            self._leave_unchanged()
             raise ExCalError(
                 f"The database {self.path} is from a newer version of ExCal. Update ExCal to use it"
             )
-        if version > 0:
-            return False
-        if self._execute("SELECT 1 FROM sqlite_master LIMIT 1"):
-            self._leave_unchanged()
+        names = {name for (name,) in connection.execute("SELECT name FROM sqlite_master")}
+        if version < 1 and not names:
+            return True
+        if version < 1 or not TABLES <= names:
             raise ExCalError(
                 f"The database {self.path} belongs to another program. "
                 "Check the database path in your config"
             )
-        return True
-
-    def _leave_unchanged(self) -> None:
-        """Stop closing the database from moving another program's changes out of its -wal file."""
-        path = self.path.resolve()
-        wal = path.with_name(path.name + "-wal")
-        # Without any changes, closing it normally only removes the files that opening it added
-        if wal.exists() and wal.stat().st_size > 0:
-            self._connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE)
+        return False
 
     def close(self) -> None:
         self._connection.close()
@@ -197,13 +240,19 @@ class Store:
         try:
             yield
         # Text typed in a broken encoding can't be stored, which isn't a SQLite error
-        except (sqlite3.Error, UnicodeEncodeError) as e:
+        except (sqlite3.Error, UnicodeEncodeError, OSError) as e:
             if _is_busy(e):
                 raise ExCalError(
                     f"The database {self.path} is busy: another program is using it. "
                     "Nothing was saved. Try again in a moment"
                 ) from e
             raise ExCalError(f"Could not use the database {self.path}: {e}") from e
+
+    def _find(self, select: str, row_id: int) -> Optional[Expense]:
+        if abs(row_id) > MAX_INTEGER:
+            return None
+        rows = self._execute(f"{select} WHERE id = ?", row_id)
+        return _to_expense(*rows[0]) if rows else None
 
     # ── months ────────────────────────────────────────────────────────────────
 
@@ -237,24 +286,13 @@ class Store:
 
     # ── expenses ──────────────────────────────────────────────────────────────
 
-    def get_expenses(self, month: str) -> List[Tuple[int, Expense]]:
-        """The month's expenses with their IDs, in the order they were added."""
-        rows = self._execute(
-            "SELECT id, amount_cents, category, description, date, from_piggy_bank "
-            "FROM expenses WHERE month = ? ORDER BY id",
-            month,
-        )
-        return [(expense_id, _to_expense(*values)) for expense_id, *values in rows]
+    def get_expenses(self, month: str) -> List[Expense]:
+        """The month's expenses, in the order they were added."""
+        rows = self._execute(f"{SELECT_EXPENSES} WHERE month = ? ORDER BY id", month)
+        return [_to_expense(*row) for row in rows]
 
     def find_expense(self, expense_id: int) -> Optional[Expense]:
-        if abs(expense_id) > MAX_INTEGER:
-            return None
-        rows = self._execute(
-            "SELECT amount_cents, category, description, date, from_piggy_bank "
-            "FROM expenses WHERE id = ?",
-            expense_id,
-        )
-        return _to_expense(*rows[0]) if rows else None
+        return self._find(SELECT_EXPENSES, expense_id)
 
     def add_expense(self, month: str, expense: Expense) -> None:
         """Add an expense to a month that is already saved."""
@@ -274,25 +312,12 @@ class Store:
 
     # ── subscriptions ─────────────────────────────────────────────────────────
 
-    # A subscription is an Expense dated on its start date
-
-    def get_subscriptions(self) -> List[Tuple[int, Expense]]:
-        """The subscriptions with their IDs, in the order they were added."""
-        rows = self._execute(
-            "SELECT id, amount_cents, category, description, start_date "
-            "FROM subscriptions ORDER BY id"
-        )
-        return [(subscription_id, _to_expense(*values)) for subscription_id, *values in rows]
+    def get_subscriptions(self) -> List[Expense]:
+        """The subscriptions, in the order they were added."""
+        return [_to_expense(*row) for row in self._execute(f"{SELECT_SUBSCRIPTIONS} ORDER BY id")]
 
     def find_subscription(self, subscription_id: int) -> Optional[Expense]:
-        if abs(subscription_id) > MAX_INTEGER:
-            return None
-        rows = self._execute(
-            "SELECT amount_cents, category, description, start_date "
-            "FROM subscriptions WHERE id = ?",
-            subscription_id,
-        )
-        return _to_expense(*rows[0]) if rows else None
+        return self._find(SELECT_SUBSCRIPTIONS, subscription_id)
 
     def add_subscription(self, subscription: Expense) -> None:
         self._execute(
@@ -328,6 +353,12 @@ class Store:
         self._execute("UPDATE piggy_bank SET balance_cents = ?", _to_cents(amount))
 
 
+def _to_uri(path: Path, mode: str) -> str:
+    # Path.as_uri() gives network paths on Windows a form that SQLite refuses
+    location = quote(os.fsencode(path.as_posix().removeprefix("/")))
+    return f"file:///{location}?mode={mode}"
+
+
 def _is_busy(error: Exception) -> bool:
     # The low byte is the kind of error. The rest only adds detail
     return getattr(error, "sqlite_errorcode", 0) & 0xFF == sqlite3.SQLITE_BUSY
@@ -345,6 +376,6 @@ def _from_cents(cents: int) -> float:
 
 
 def _to_expense(
-    cents: int, category: str, description: str, date: str, from_piggy_bank: int = 0
+    row_id: int, cents: int, category: str, description: str, date: str, from_piggy_bank: int = 0
 ) -> Expense:
-    return Expense(_from_cents(cents), category, description, date, bool(from_piggy_bank))
+    return Expense(_from_cents(cents), category, description, date, bool(from_piggy_bank), row_id)

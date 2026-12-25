@@ -179,7 +179,7 @@ def test_a_purchase_takes_its_amount_out_of_the_balance(make_tracker, capsys):
     assert balance(make_tracker, capsys) == "Piggy bank balance: $500.00"
 
 
-def test_a_purchase_over_the_balance_is_refused_and_saves_nothing(make_tracker, month_is_saved, capsys):
+def test_a_piggy_bank_purchase_over_the_balance_is_refused_and_saves_nothing(make_tracker, month_is_saved, capsys):
     make_tracker().piggy_bank.set_balance(100)
     with pytest.raises(ExCalError, match=r"only \$100.00 in the piggy bank"):
         make_tracker().add_expense(100.01, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
@@ -257,7 +257,7 @@ def test_a_failed_balance_update_saves_nothing_else(
     assert balance(make_tracker, capsys) == "Piggy bank balance: $100.00"
 
 
-def test_a_purchase_stays_if_its_money_cannot_be_put_back(make_tracker, break_saves, capsys):
+def test_a_piggy_bank_purchase_stays_if_its_money_cannot_be_put_back(make_tracker, break_saves, capsys):
     make_tracker().piggy_bank.set_balance(100)
     make_tracker().add_expense(40, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
     break_saves("piggy_bank")
