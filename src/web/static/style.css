@@ -17,6 +17,9 @@
 
 * { box-sizing: border-box; }
 
+/* Keeps what is scrolled to clear of the bars, even when they need another line */
+html { scroll-padding: 0.5rem 0 calc(7.25rem + env(safe-area-inset-bottom)); }
+
 body {
   display: flex;
   flex-direction: column;
@@ -86,17 +89,18 @@ button:disabled { opacity: 0.55; cursor: default; }
 /* ── forms ── */
 
 .card { margin-bottom: 1rem; padding: 0.8rem; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--surface); }
-.card > button { width: 100%; }
+form[method="post"] > button { width: 100%; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
 .fields label { color: var(--muted); font-size: 0.875rem; }
 .fields .wide { grid-column: 1 / -1; }
 .fields input, .fields select { display: block; width: 100%; margin-top: 0.2rem; font-size: 1rem; }
-.card > button + .messages:not(:empty), .filter form > button + .messages:not(:empty) { margin-top: 0.75rem; }
-.filter form > .fields { margin-bottom: 0.75rem; }
-.messages .cleared { visibility: hidden; }
-.messages p { margin: 0 0 0.75rem; }
+.fields + button { margin-top: 0.75rem; }
+.messages p { margin: 0.75rem 0 0; }
 /* Above the list, and in view while scrolling through it */
 #list-messages { position: sticky; top: 0.5rem; z-index: 1; }
+#list-messages p { margin: 0 0 0.75rem; }
+/* For a moment after something is sent or answered, when things move under the finger */
+.ignore-taps { pointer-events: none; }
 
 /* ── the bars for moving around ── */
 
@@ -161,22 +165,15 @@ button:disabled { opacity: 0.55; cursor: default; }
 .rows .editable { display: block; padding: 0; }
 .rows .editable summary { grid-template: "description amount open" auto "category date open" auto / 1fr auto auto; cursor: pointer; }
 .rows .open { grid-area: open; align-self: center; color: var(--accent); font-size: 0.875rem; }
-.changes { display: grid; gap: 0.6rem; min-width: 0; margin: 0; padding: 0.2rem 0.8rem 0.8rem; border: 0; }
-.changes .messages { margin-top: 0.75rem; }
-.changes button { width: 100%; }
+.rows .editable .changes { padding: 0.2rem 0.8rem 0.8rem; }
+/* A subscription's forms open below it */
+.rows li > details { grid-column: 1 / -1; }
+.rows li:not(.editable) summary { padding: 0.6rem 0; color: var(--accent); cursor: pointer; }
+.changes { display: grid; gap: 0.6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .danger { border-color: var(--danger); background: transparent; color: var(--danger); }
 .tag { display: inline-block; padding: 0 0.5rem; border: 1px solid var(--accent); border-radius: 1rem; color: var(--accent); font-size: 0.8rem; }
 
 .links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-
-/* ── changing something in a list ── */
-
-.change { grid-column: 1 / -1; }
-.change summary { padding: 0.6rem 0; color: var(--accent); cursor: pointer; }
-.change form { margin-bottom: 0.8rem; }
-.change form > button, .filter > form > button { width: 100%; }
-.change .messages:not(:empty) { margin-top: 0.8rem; }
-#subscription-list { scroll-margin-top: 7.25rem; } /* As #list-messages on laptops */
 
 /* ── the summary's breakdown ── */
 
@@ -195,6 +192,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 /* ── laptops ── */
 
 @media (min-width: 48rem) {
+  html { scroll-padding: 7.25rem 0 0.5rem; }
   .bars {
     top: 0;
     bottom: auto;

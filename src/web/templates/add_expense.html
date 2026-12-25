@@ -2,7 +2,7 @@
 {% set address = "/expenses?" ~ shown.query %}
 {# The method and action still save it, with a plainer reply, if htmx didn't load #}
 <form id="add-expense" class="card" method="post" action="{{ address }}" hx-post="{{ address }}"
-      hx-swap="outerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
+      hx-swap="outerHTML">
   <input type="hidden" name="token" value="{{ form.token }}" autocomplete="off">
   <div class="fields">
     <label>Amount
@@ -20,11 +20,6 @@
   <div class="choices">
     <label><input type="checkbox" name="from_piggy_bank" value="true" {%- if form.from_piggy_bank %} checked{% endif %}> Pay from piggy bank</label>
   </div>
-  <div class="messages">
-    {% if confirmation is defined %}
-    {% include "_confirmation.html" %}
-    {% endif %}
-    {% include "_errors.html" %}
-  </div>
   <button>Add expense</button>
+  <div class="messages">{% include "_messages.html" %}</div>
 </form>

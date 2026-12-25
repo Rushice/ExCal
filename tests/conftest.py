@@ -1,7 +1,7 @@
 import re
 import shutil
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -105,6 +105,33 @@ def repair_saves(database):
                 connection.execute(f"DROP TRIGGER {name}")
 
     return repair
+
+
+@pytest.fixture
+def busy_database(database, monkeypatch):
+    """In a with block, make another program keep the database busy for longer than ExCal waits."""
+
+    @contextmanager
+    def busy():
+        with monkeypatch.context() as patch, closing(
+            sqlite3.connect(database, isolation_level=None)
+        ) as other:
+            patch.setattr(store, "BUSY_TIMEOUT", 0.05)
+            other.execute("BEGIN IMMEDIATE")
+            yield
+
+    return busy
+
+
+@pytest.fixture
+def rename_category(tmp_path):
+    """Replace a category in the config, without changing what is saved in it."""
+
+    def rename(old, new):
+        path = tmp_path / "config.toml"
+        path.write_text(path.read_text().replace(f"'{old}'", f"'{new}'"))
+
+    return rename
 
 
 @pytest.fixture

@@ -42,10 +42,8 @@ def set_salary(
             return confirmation, {
                 "figures": "summary_month_figures.html",
                 "view": tracker.view_period_summary(month),
-                "replaces_figures": True,
             }
         shown = ShownMonth(month=month, **shown_on.model_dump(exclude={"page"}))
-        context = changed_month_context(tracker, shown)
-        return confirmation, {"figures": "month_expenses.html"} | context
+        return confirmation, changed_month_context(tracker, shown)
 
     return save_amount(request, salary_form(month, request.url.query, amount), save)

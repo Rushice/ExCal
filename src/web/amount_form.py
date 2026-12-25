@@ -31,7 +31,7 @@ def save_amount(
     """
     Save the amount in the form, and reply with an empty form and the page's new figures.
 
-    The save function returns its confirmation, and what form_saved.html needs for the figures.
+    The save function returns its confirmation, and what saved.html needs for the figures.
     """
     try:
         with request_tracker() as tracker:
@@ -41,8 +41,8 @@ def save_amount(
         return render(request, "amount_form.html", status, form=form, messages=[str(e)])
     return render(
         request,
-        "form_saved.html",
-        form_template="amount_form.html",
+        "saved.html",
+        reply="amount_form.html",
         form=replace(form, amount=""),
         confirmation=confirmation,
         **figures,

@@ -1,11 +1,9 @@
-{# On success the whole list is replaced, and if refused only this form, with what was typed #}
+{# If refused, this form is replaced by itself with what was typed. The list replaces both on success #}
 {# Without htmx, the method and action give an error page instead of seeming to save it #}
 {% set address = "/subscriptions/" ~ subscription_id %}
 <form id="edit-subscription-{{ subscription_id }}" method="post" action="{{ address }}" hx-put="{{ address }}"
-      hx-target="#subscription-list" hx-swap="outerHTML show:top" hx-sync="closest main:drop"
-      hx-disabled-elt="find button" autocomplete="off">
+      hx-target="#list-messages" hx-disabled-elt="main button, closest fieldset" autocomplete="off">
   {% include "_subscription_fields.html" %}
-  {# Below the button, so that clearing it can't move the delete button under a second tap #}
   <button>Save changes</button>
   <div class="messages">{% include "_errors.html" %}</div>
 </form>

@@ -31,7 +31,8 @@
       <a href="/piggybank" {% if active_page == "piggy_bank" %}aria-current="page"{% endif %}>Piggy bank</a>
     </nav>
   </header>
-  <main>
+  {# One change at a time, for every form: a reply can replace what another one is for #}
+  <main hx-sync="this:drop" hx-disabled-elt="main button">
     {% block content %}{% endblock %}
   </main>
 </body>

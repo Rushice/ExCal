@@ -5,12 +5,12 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from amount import parse_amount
-from errors import AlreadySavedError, ExCalError
+from errors import ExCalError
 from expense_tracker import ExpenseTracker
 from periods import month_key, parse_month_key
 from printing import balance_change_message, deposit_message, deposits_change_message
 from web.amount_form import AmountForm, save_amount
-from web.forms import FormToken, new_form_token
+from web.forms import FormToken, new_form_token, save_once
 from web.rendering import error_status, render
 from web.tracker import request_tracker
 
@@ -83,15 +83,14 @@ def add_deposit(request: Request, month: str, form: Annotated[SentDeposit, Form(
     target = parse_month_key(month)
     try:
         with request_tracker() as tracker:
-            try:
-                # Before looking at what was typed, which may have changed since it was saved
-                tracker.store.check_form_token(form.token)
-                deposit = tracker.deposit(
+            _, confirmation = save_once(
+                tracker,
+                form.token,
+                lambda: tracker.deposit(
                     form.signed_amount, str(target.year), str(target.month), form_token=form.token
-                )
-                confirmation = deposit_message(deposit)
-            except AlreadySavedError as e:
-                confirmation = str(e)
+                ),
+                deposit_message,
+            )
             figures = _changed_figures(tracker, month)
     except ExCalError as e:
         status = error_status(request, e)
@@ -100,8 +99,8 @@ def add_deposit(request: Request, month: str, form: Annotated[SentDeposit, Form(
         )
     return render(
         request,
-        "form_saved.html",
-        form_template="add_deposit.html",
+        "saved.html",
+        reply="add_deposit.html",
         form=NewDeposit(),
         month=month,
         confirmation=confirmation,
@@ -132,9 +131,8 @@ def set_balance(request: Request, month: str, amount: Annotated[str, Form()] = "
 
 
 def _changed_figures(tracker: ExpenseTracker, month: str) -> Dict[str, Any]:
-    """What form_saved.html needs to replace the figures on the page."""
+    """What saved.html needs to replace the figures on the page."""
     return {
         "figures": "piggy_bank_figures.html",
         "view": tracker.view_piggy_bank(month),
-        "replaces_figures": True,
     }
