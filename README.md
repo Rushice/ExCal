@@ -162,6 +162,10 @@ Error: Category 'food' is listed more than once in /path/to/config.toml
 
 Expenses, salaries, deposits, subscriptions and the piggy bank balance are all kept in the SQLite database set by `database`. If the file doesn't exist, ExCal creates it, with its folder, and prints `Creating database` with its path. If you see that message when you already have data, check the path in your config.
 
+Several programs can use the database at once, such as two ExCal windows. Each sees what the others have saved, and a view or summary never mixes data from before and after a save. If another program is saving, ExCal waits up to 5 seconds, then shows an error saying that the database is busy and nothing was saved.
+
+ExCal refuses a file that isn't a SQLite database, a database that belongs to another program, and one from a newer version of ExCal. It shows an error naming the file and leaves it unchanged.
+
 While ExCal is running, SQLite may keep extra files beside the database, ending in `-wal` and `-shm`. They are part of your data, so copy the database only when ExCal isn't running. If a save fails, ExCal shows an error and your data stays as it was.
 
 Older versions kept your data in JSON files in the folder set by `dataFolder`. ExCal no longer reads them, so existing data has to be entered again. It never changes or deletes them, so you can keep them to copy from and delete them yourself.

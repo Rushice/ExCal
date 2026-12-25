@@ -113,33 +113,35 @@ class ExpenseTracker:
         sort: Optional[str] = None,
         reverse: bool = False,
     ) -> ExpenseList:
-        if from_date is None and to_date is None:
-            period = self._period(year, month)
-        elif year is not None or month is not None:
-            raise ExCalError("Use either --from/--to or -y/-m, not both")
-        else:
-            period = self._date_range(from_date, to_date)
+        with self.store.read_transaction():
+            if from_date is None and to_date is None:
+                period = self._period(year, month)
+            elif year is not None or month is not None:
+                raise ExCalError("Use either --from/--to or -y/-m, not both")
+            else:
+                period = self._date_range(from_date, to_date)
 
-        first, last = period.first, period.last
-        filtered = bool(categories) or first is not None
-        with warnings_kept(period.warnings):
-            rows = [row for m in period.months for row in self.store.get_expenses(month_key(m))]
+            first, last = period.first, period.last
+            filtered = bool(categories) or first is not None
+            with warnings_kept(period.warnings):
+                rows = [row for m in period.months for row in self.store.get_expenses(month_key(m))]
 
-            if categories:
-                wanted = self._match_categories(categories, [e for _, e in rows])
-                rows = [(i, e) for i, e in rows if e.category.casefold() in wanted]
-            if first is not None:
-                rows = [(i, e) for i, e in rows if e.date >= first]
-            if last is not None:
-                rows = [(i, e) for i, e in rows if e.date <= last]
+                if categories:
+                    wanted = self._match_categories(categories, [e for _, e in rows])
+                    rows = [(i, e) for i, e in rows if e.category.casefold() in wanted]
+                if first is not None:
+                    rows = [(i, e) for i, e in rows if e.date >= first]
+                if last is not None:
+                    rows = [(i, e) for i, e in rows if e.date <= last]
 
-            if sort is not None:
-                rows.sort(key=lambda row: SORT_KEYS[sort](row[1]), reverse=reverse)
-            elif reverse:
-                rows.reverse()
+                if sort is not None:
+                    rows.sort(key=lambda row: SORT_KEYS[sort](row[1]), reverse=reverse)
+                elif reverse:
+                    rows.reverse()
 
-            # Deposits are a monthly total with no date or category, so filters can't pick them
-            deposited = 0 if filtered else sum(self.get_deposits(m) for m in period.months)
+                # Deposits are a monthly total with no date or category, so filters can't
+                # pick them
+                deposited = 0 if filtered else sum(self.get_deposits(m) for m in period.months)
         return ExpenseList(rows, filtered, deposited, period.warnings)
 
     def set_salary(
@@ -201,31 +203,33 @@ class ExpenseTracker:
         return AmountChange(old_total, amount, key)
 
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> Summary:
-        period = self._period(year, month)
-        months = period.months
-        with warnings_kept(period.warnings):
-            expenses = [e for m in months for e in self.get_expenses(m)]
-            salary = sum(self.get_salary(m) for m in months)
-            deposited = sum(self.get_deposits(m) for m in months)
-            if not expenses and not salary and not deposited:
-                return Summary(period.label, warnings=period.warnings)
+        with self.store.read_transaction():
+            period = self._period(year, month)
+            months = period.months
+            with warnings_kept(period.warnings):
+                expenses = [e for m in months for e in self.get_expenses(m)]
+                salary = sum(self.get_salary(m) for m in months)
+                deposited = sum(self.get_deposits(m) for m in months)
+                if not expenses and not salary and not deposited:
+                    return Summary(period.label, warnings=period.warnings)
 
-            # Only months that spend or deposit matter: they count against the other months' salary
-            no_salary = [
-                m for m in months
-                if (self.get_expenses(m) or self.get_deposits(m)) and not self.get_salary(m)
-            ]
-            if salary and no_salary:
-                period.warnings.append(missing_salary_warning(no_salary))
-            return summarise(
-                period,
-                expenses,
-                salary,
-                deposited,
-                self.goals,
-                self.category_manager,
-                self.piggy_bank.balance,
-            )
+                # Only months that spend or deposit matter: they count against the other
+                # months' salary
+                no_salary = [
+                    m for m in months
+                    if (self.get_expenses(m) or self.get_deposits(m)) and not self.get_salary(m)
+                ]
+                if salary and no_salary:
+                    period.warnings.append(missing_salary_warning(no_salary))
+                return summarise(
+                    period,
+                    expenses,
+                    salary,
+                    deposited,
+                    self.goals,
+                    self.category_manager,
+                    self.piggy_bank.balance,
+                )
 
     # ── choosing what to report on ────────────────────────────────────────────
 

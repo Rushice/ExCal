@@ -1,6 +1,7 @@
 """The SQLite database that holds all of ExCal's data. No other module knows about SQL."""
 
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, List, Optional, Tuple
@@ -52,6 +53,8 @@ SCHEMA = (
     f"PRAGMA user_version = {SCHEMA_VERSION}",
 )
 
+BUSY_TIMEOUT = 5  # Seconds to wait for another program to finish saving
+
 MAX_INTEGER = 2**63 - 1  # The largest SQLite can hold
 
 
@@ -63,6 +66,7 @@ class Store:
     the database. Close it when done, or use it in a with statement.
 
     Commands that save must do all their checks and changes in one write_transaction.
+    Those that only read, but more than once, must do it in one read_transaction.
     """
 
     def __init__(self, path: Path):
@@ -75,7 +79,9 @@ class Store:
 
         with self._errors_explained():
             # No isolation level, so that transactions only start and end where we say
-            self._connection = sqlite3.connect(path, isolation_level=None)
+            self._connection = sqlite3.connect(
+                path, timeout=BUSY_TIMEOUT, isolation_level=None
+            )
         try:
             self._prepare()
         except BaseException:
@@ -85,14 +91,60 @@ class Store:
     def _prepare(self) -> None:
         """Set up the connection, and the tables if the database is new."""
         self._execute("PRAGMA foreign_keys = ON")
-        [(version,)] = self._execute("PRAGMA user_version")
-        if version == 0:
+        with self.read_transaction():
+            is_new = self._check_if_new()
+        self._turn_on_wal()
+        if is_new:
             with self.write_transaction():
-                for statement in SCHEMA:
-                    self._execute(statement)
-            self.created = True
-        # Lets others read while one program saves
-        self._execute("PRAGMA journal_mode = WAL")
+                is_new = self._check_if_new()  # Another program may have just created them
+                if is_new:
+                    for statement in SCHEMA:
+                        self._execute(statement)
+            self.created = is_new
+
+    def _turn_on_wal(self) -> None:
+        """Let others read while one program saves. The database stays this way once it is set."""
+        deadline = time.monotonic() + BUSY_TIMEOUT
+        with self._errors_explained():
+            while True:
+                try:
+                    self._connection.execute("PRAGMA journal_mode = WAL")
+                    return
+                except sqlite3.Error as e:
+                    # SQLite doesn't always wait for other programs here, so do it ourselves
+                    if not _is_busy(e) or time.monotonic() >= deadline:
+                        raise
+                time.sleep(0.01)
+
+    def _check_if_new(self) -> bool:
+        """
+        Tell whether the database still needs its tables. Refuse one that ExCal can't use.
+
+        Call it in a transaction, so that another program can't create the tables partway.
+        """
+        [(version,)] = self._execute("PRAGMA user_version")
+        if version > SCHEMA_VERSION:
+            self._leave_unchanged()
+            raise ExCalError(
+                f"The database {self.path} is from a newer version of ExCal. Update ExCal to use it"
+            )
+        if version > 0:
+            return False
+        if self._execute("SELECT 1 FROM sqlite_master LIMIT 1"):
+            self._leave_unchanged()
+            raise ExCalError(
+                f"The database {self.path} belongs to another program. "
+                "Check the database path in your config"
+            )
+        return True
+
+    def _leave_unchanged(self) -> None:
+        """Stop closing the database from moving another program's changes out of its -wal file."""
+        path = self.path.resolve()
+        wal = path.with_name(path.name + "-wal")
+        # Without any changes, closing it normally only removes the files that opening it added
+        if wal.exists() and wal.stat().st_size > 0:
+            self._connection.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE)
 
     def close(self) -> None:
         self._connection.close()
@@ -104,15 +156,30 @@ class Store:
         self.close()
 
     @contextmanager
+    def read_transaction(self) -> Iterator[None]:
+        """
+        Make everything read in the block come from one moment, whatever is saved meanwhile.
+
+        Transactions can't be nested.
+        """
+        with self._transaction("BEGIN"):
+            yield
+
+    @contextmanager
     def write_transaction(self) -> Iterator[None]:
         """
         Save everything done in the block together, or nothing if it raises an error.
 
         The write lock is taken first, so no other program can change what the block
-        has checked before it saves.
+        has checked before it saves. Transactions can't be nested.
         """
+        with self._transaction("BEGIN IMMEDIATE"):
+            yield
+
+    @contextmanager
+    def _transaction(self, begin: str) -> Iterator[None]:
         try:
-            self._execute("BEGIN IMMEDIATE")
+            self._execute(begin)
             yield
             self._execute("COMMIT")
         except BaseException:
@@ -131,6 +198,11 @@ class Store:
             yield
         # Text typed in a broken encoding can't be stored, which isn't a SQLite error
         except (sqlite3.Error, UnicodeEncodeError) as e:
+            if _is_busy(e):
+                raise ExCalError(
+                    f"The database {self.path} is busy: another program is using it. "
+                    "Nothing was saved. Try again in a moment"
+                ) from e
             raise ExCalError(f"Could not use the database {self.path}: {e}") from e
 
     # ── months ────────────────────────────────────────────────────────────────
@@ -254,6 +326,11 @@ class Store:
 
     def set_balance(self, amount: float) -> None:
         self._execute("UPDATE piggy_bank SET balance_cents = ?", _to_cents(amount))
+
+
+def _is_busy(error: Exception) -> bool:
+    # The low byte is the kind of error. The rest only adds detail
+    return getattr(error, "sqlite_errorcode", 0) & 0xFF == sqlite3.SQLITE_BUSY
 
 
 def _to_cents(amount: float) -> int:
