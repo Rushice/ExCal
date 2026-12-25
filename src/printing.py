@@ -42,6 +42,11 @@ def print_added_expense(expense: Expense) -> None:
     print(f"\n✓ Added {format_money(expense.amount)} to {expense.category} on {expense.date}{paid_from}")
 
 
+def print_edited_expense(expense: Expense) -> None:
+    print("✓ Expense updated:")
+    _print_expense_line(expense)
+
+
 def print_deleted_expense() -> None:
     print("✓ Expense deleted successfully!")
 

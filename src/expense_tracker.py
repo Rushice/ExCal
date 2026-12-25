@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 from datetime import datetime
 from typing import List, Optional, Set
 
@@ -95,13 +96,52 @@ class ExpenseTracker:
             self.piggy_bank.record(expense)
         return expense
 
+    def edit_expense(
+        self,
+        expense_id: int,
+        amount: Optional[float] = None,
+        category: Optional[str] = None,
+        description: Optional[str] = None,
+        date: Optional[str] = None,
+    ) -> Expense:
+        """
+        Change the given details of an expense, which keeps its ID, and return it as it is now.
+
+        A category that is the same as before isn't checked, as it may have left the config.
+        """
+        if amount is None and category is None and description is None and date is None:
+            raise ExCalError(
+                "Nothing to change. Give a new amount, category, description or date"
+            )
+        with self.store.write_transaction():
+            old = self._find_expense(expense_id)
+            new = replace(old)
+            if amount is not None:
+                new.amount = validate_amount(amount)
+            if category is not None and category != old.category:
+                new.category = self.category_manager.match_category_name(category)
+            if description is not None:
+                new.description = description
+            if date is not None:
+                new.date = parse_datetime(date).strftime("%Y-%m-%d")
+
+            day = datetime.strptime(new.date, "%Y-%m-%d")
+            self._ensure_saved(day)
+            self.store.update_expense(month_key(day), new)
+            self.piggy_bank.change_purchase(old, new)
+        return new
+
     def delete_expense(self, expense_id: int) -> None:
         with self.store.write_transaction():
-            expense = self.store.find_expense(expense_id)
-            if expense is None:
-                raise ExCalError(f"No expense with ID {expense_id}")
+            expense = self._find_expense(expense_id)
             self.store.delete_expense(expense_id)
             self.piggy_bank.unrecord(expense)
+
+    def _find_expense(self, expense_id: int) -> Expense:
+        expense = self.store.find_expense(expense_id)
+        if expense is None:
+            raise ExCalError(f"No expense with ID {expense_id}")
+        return expense
 
     def view_all_expenses(
         self,

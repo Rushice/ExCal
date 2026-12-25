@@ -231,6 +231,7 @@ def test_a_piggy_bank_purchase_waits_for_one_being_saved_before_checking_the_bal
     "save",
     [
         lambda t: t.add_expense(5, "Food", "refused", "2024-01-02"),
+        lambda t: t.edit_expense(1, description="refused"),
         lambda t: t.delete_expense(1),
         lambda t: t.deposit(5, "2024", "1"),
         lambda t: t.piggy_bank.set_balance(5),

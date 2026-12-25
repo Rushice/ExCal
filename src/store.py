@@ -377,6 +377,19 @@ class Store:
             expense.from_piggy_bank,
         )
 
+    def update_expense(self, month: str, expense: Expense) -> None:
+        """Overwrite the saved expense that has this ID, moving it to a month that is already saved."""
+        self._execute(
+            "UPDATE expenses SET month = ?, date = ?, amount_cents = ?, category = ?, "
+            "description = ? WHERE id = ?",
+            month,
+            expense.date,
+            _to_cents(expense.amount),
+            expense.category,
+            expense.description,
+            expense.id,
+        )
+
     def delete_expense(self, expense_id: int) -> None:
         self._execute("DELETE FROM expenses WHERE id = ?", expense_id)
 

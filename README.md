@@ -6,7 +6,7 @@
 - Add expenses with amount, category, description, and date
 - View expenses for a month or a whole year in a formatted table
 - Filter expenses by category or date range, and sort them
-- Delete expenses by ID
+- Edit or delete expenses by ID
 - Track your salary for each month
 - Summarise expenses against salary for a month or a whole year, broken down by budget bracket and category
 - Set spending goals for needs and wants, with the rest going to savings
@@ -65,6 +65,8 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal view -c Food -c Travel` | View only some categories |
 | `excal view --from 2026-01-15 --to 2026-03-31` | View a date range (leave out `--to` for everything since) |
 | `excal view -s amount -r` | Sort by amount, largest first |
+| `excal edit 5 -a 12.50` | Correct the amount of expense 5 |
+| `excal edit 5 -c Travel --description "Train" -d 2026-03-15` | Change its other details |
 | `excal delete 5` | Delete expense 5, whatever month it is in |
 | `excal salary` | View this month's salary |
 | `excal salary -a 4000` | Set this month's salary |
@@ -94,9 +96,11 @@ In the summary breakdown, your remaining budget counts as savings. The compariso
 
 Piggy bank deposits come out of your salary first, so your goals and percentages are based on your salary minus deposits, and the remaining budget is your salary minus deposits and expenses. If deposits use up the whole salary, only each share of your expenses is shown. Piggy bank purchases are left out of Total Expenses and the breakdown; purchases are left out of the month's budget because earlier deposits already paid for them. After the breakdown, a Piggy bank section shows what you deposited and spent from the piggy bank in the period, and the current balance. It is left out if the period has neither and the balance is $0.00.
 
-Every expense and subscription has its own permanent ID, shown by `view` and `subscriptions`. An ID stays the same when others are deleted and is never used again, so `delete` needs only the ID, not the month.
+Every expense and subscription has its own permanent ID, shown by `view` and `subscriptions`. An ID stays the same when others are deleted and is never used again, so `edit` and `delete` need only the ID, not the month.
 
-A month takes its subscriptions from your current list when you first add an expense, set a salary or change deposits in it. After that, changes to your subscriptions no longer affect that month.
+`edit` changes only what you give it: `-a` for the amount, `-c` for the category, `--description` and `-d` for the date. It needs at least one of them, and shows the expense as it is now. The expense keeps its ID, even if a new date moves it to another month. You can edit an expense whose category is no longer in `config.toml` without changing the category. If anything is refused, nothing is changed.
+
+A month takes its subscriptions from your current list when you first add an expense, move one there with `edit`, set a salary or change deposits in it. After that, changes to your subscriptions no longer affect that month.
 
 ### Piggy bank
 
@@ -105,11 +109,12 @@ The piggy bank holds money you set aside for a big future purchase, such as a tr
 - A **deposit** is money you put into the piggy bank in a month, such as `excal piggybank deposit 500`. Each month keeps a running total of its deposits rather than a line for each one, so deposits aren't listed as expenses. Each deposit adds to the month's total and the balance. Use `-y` and `-m` for another month.
 - To correct a mistake, deposit a negative amount, such as `excal piggybank deposit -100`, or overwrite the month's total with `excal piggybank deposits set 400`, which moves the balance by the difference. A month's total can't go below $0.00, but the balance can.
 - A **piggy bank purchase** is an expense paid from the piggy bank, such as `excal add 2500 Travel "Flights" --from-piggybank`. It keeps its real category, so `view -c Travel` still finds it, and `view` marks it "(paid from piggy bank)". It takes its amount out of the balance and is left out of the month's budget in the summary. ExCal refuses it, saving nothing, if it is more than the balance. Only `add` has `--from-piggybank`; subscriptions can't be paid from the piggy bank.
+- Editing the amount of a piggy bank purchase moves the balance by the difference. ExCal refuses an increase that is more than the balance. `edit` can't change whether an expense was paid from the piggy bank; delete it and add it again instead.
 - Deleting a piggy bank purchase puts its amount back. Deleting any other expense leaves the balance alone.
 - `excal piggybank` shows the balance, which is $0.00 until you deposit or set it.
 - `excal piggybank set 2000` overwrites the balance, for money you set aside before using ExCal or to correct it. It shows the old and new balance.
 
-The balance is kept on its own rather than added up from your deposits; use `piggybank set` to correct it. A deposit or piggy bank purchase and its change to the balance are saved together or not at all.
+The balance is kept on its own rather than added up from your deposits; use `piggybank set` to correct it. A deposit, a piggy bank purchase or an edit to a purchase is saved together with its change to the balance, or not at all.
 
 ### Interactive mode
 
