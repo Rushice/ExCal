@@ -7,15 +7,15 @@ fetch_backups.py do the rest. It only needs the standard library, so that they d
 
 import os
 import re
-import sqlite3
 import tempfile
 import time
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Iterator, List, Optional
+from typing import Iterable, Iterator, List, Optional
 
-from errors import ExCalError
+from errors import DatabaseError, ExCalError
+from store import check_copy
 
 KEPT_COPIES = 30
 
@@ -80,6 +80,28 @@ def held_copy_dates(folder: Path) -> List[date]:
     return find_copy_dates([path.name for path in folder.iterdir() if path.is_file()])
 
 
+def is_whole(folder: Path, day: date) -> bool:
+    """Whether the copy that this folder holds for that day passes its check."""
+    try:
+        check_copy(folder / copy_name(day))
+    except DatabaseError:
+        return False
+    return True
+
+
+def newest_copies(days: Iterable[date], today: date) -> List[date]:
+    """
+    The dates of the copies to keep, oldest first.
+
+    Those dated in the future, by a clock that was wrong, are counted on their own. Otherwise
+    they would push out the good ones.
+    """
+    ordered = sorted(days)
+    past = [day for day in ordered if day <= today]
+    future = [day for day in ordered if day > today]
+    return past[-KEPT_COPIES:] + future[-KEPT_COPIES:]
+
+
 @contextmanager
 def new_copy(folder: Path, day: date) -> Iterator[Path]:
     """
@@ -94,7 +116,10 @@ def new_copy(folder: Path, day: date) -> Iterator[Path]:
     unfinished = Path(unfinished_name)
     try:
         yield unfinished
-        _check_copy(unfinished, name)
+        try:
+            check_copy(unfinished)
+        except DatabaseError as e:
+            raise ExCalError(f"{name} is damaged or incomplete, so it was not saved: {e}") from e
         with open(unfinished, "rb") as file:
             os.fsync(file.fileno())
         unfinished.replace(folder / name)
@@ -103,23 +128,10 @@ def new_copy(folder: Path, day: date) -> Iterator[Path]:
             unfinished.with_name(unfinished.name + suffix).unlink(missing_ok=True)
 
 
-def _check_copy(path: Path, name: str) -> None:
-    """Refuse a file that isn't a whole ExCal database."""
-    try:
-        # Immutable, so that SQLite puts no files of its own beside it
-        uri = f"{path.resolve().as_uri()}?mode=ro&immutable=1"
-        with closing(sqlite3.connect(uri, uri=True)) as copy:
-            [(result,)] = copy.execute("PRAGMA integrity_check(1)")
-            copy.execute("SELECT 1 FROM expenses LIMIT 1")  # An empty file passes the check above
-    except sqlite3.Error as e:
-        result = str(e)
-    if result != "ok":
-        raise ExCalError(f"{name} is damaged or incomplete, so it was not saved: {result}")
-
-
-def delete_old_copies(folder: Path) -> None:
+def delete_old_copies(folder: Path, today: date) -> None:
     """Keep only the newest copies. Call it only after saving a new one."""
-    for day in held_copy_dates(folder)[:-KEPT_COPIES]:
+    held = held_copy_dates(folder)
+    for day in set(held) - set(newest_copies(held, today)):
         (folder / copy_name(day)).unlink()
     # Left behind if the computer lost power. A recent one may still be in use
     for path in folder.iterdir():

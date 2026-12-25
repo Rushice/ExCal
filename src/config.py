@@ -62,8 +62,10 @@ class Config:
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             raise ConfigError(f"Invalid TOML in {self.config_path}: {e}") from e
 
-        database = self._parse_database(config_data)
-        backups = self._parse_backups(config_data)
+        database = self._parse_path(config_data, "database", "must be set to a file path")
+        backups = None
+        if "backups" in config_data:
+            backups = self._parse_path(config_data, "backups", "must be a folder path")
         port = self._parse_port(config_data)
         categories = self._parse_categories(config_data)
         goals = self._parse_goals(config_data)
@@ -74,19 +76,11 @@ class Config:
         self._categories = categories
         self._goals = goals
 
-    def _parse_database(self, config_data: dict) -> Path:
-        value = config_data.get("database")
+    def _parse_path(self, config_data: dict, name: str, rule: str) -> Path:
+        value = config_data.get(name)
         if not isinstance(value, str) or not value.strip():
-            raise ConfigError(f"database must be set to a file path in {self.config_path}")
+            raise ConfigError(f"{name} {rule} in {self.config_path}")
         # A relative path is relative to the config file, not the current folder
-        return self.config_path.resolve().parent / value
-
-    def _parse_backups(self, config_data: dict) -> Optional[Path]:
-        value = config_data.get("backups")
-        if value is None:
-            return None
-        if not isinstance(value, str) or not value.strip():
-            raise ConfigError(f"backups must be a folder path in {self.config_path}")
         return self.config_path.resolve().parent / value
 
     def _parse_port(self, config_data: dict) -> int:
