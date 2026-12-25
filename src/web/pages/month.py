@@ -1,4 +1,4 @@
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
@@ -34,7 +34,7 @@ def jump_to_month(month: str = "") -> Response:
 
 
 def _show_month(
-    request: Request, month: str | None, categories: List[str], sort: str, reverse: bool
+    request: Request, month: Optional[str], categories: List[str], sort: str, reverse: bool
 ) -> Response:
     with request_tracker() as tracker:
         view = tracker.view_month(month, categories, sort or None, reverse)
