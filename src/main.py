@@ -4,12 +4,10 @@ import sys
 from typing import Optional
 
 import printing
-from category_manager import CategoryManager
 from config import Config
 from errors import ExCalError
-from expense_tracker import SORT_KEYS, ExpenseTracker
+from expense_tracker import SORT_KEYS, ExpenseTracker, open_tracker
 from interactive_mode import interactive_mode
-from store import Store
 from subscriptions_manager import SubscriptionsManager
 
 
@@ -149,14 +147,9 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
     The config is loaded and the database opened each time, so that commands in
     interactive mode see changes to the config, and leave the database closed.
     """
-    config = Config()
-    with Store(config.database) as store:
-        if store.created:
-            printing.print_created_database(store.path)
-        category_manager = CategoryManager(config)
-        subscription_manager = SubscriptionsManager(store, category_manager)
-        tracker = ExpenseTracker(config, store, subscription_manager, category_manager)
-
+    with open_tracker(Config()) as tracker:
+        if tracker.store.created:
+            printing.print_created_database(tracker.store.path)
         try:
             _run_command(args, parser, tracker)
         except ExCalError as e:

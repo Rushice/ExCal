@@ -156,3 +156,16 @@ def test_goals(write_config, text, expected):
 def test_bad_goals_give_a_clear_error(write_config, text, message):
     with pytest.raises(ExCalError, match=message):
         Config(write_config("database = 'd'\n" + text))
+
+
+def test_port(write_config):
+    assert Config(write_config("database = 'd'\n")).port == 8000
+    assert Config(write_config("database = 'd'\nport = 9000\n")).port == 9000
+
+
+@pytest.mark.parametrize("value", ["0", "65536", "-1", "'8000'", "80.5", "true"])
+def test_an_invalid_port_gives_a_clear_error(write_config, value):
+    path = write_config(f"database = 'd'\nport = {value}\n")
+    with pytest.raises(ExCalError) as error:
+        Config(path)
+    assert str(error.value) == f"port in {path} must be a whole number from 1 to 65535"

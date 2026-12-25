@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import Iterator, List, Optional
 from urllib.parse import quote
 
-from errors import ExCalError
+from errors import DatabaseBusyError, DatabaseError, ExCalError
 from expense import Expense
 
 SCHEMA_VERSION = 1
@@ -89,7 +89,7 @@ class Store:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            raise ExCalError(f"Could not create the folder for the database {path}: {e}") from e
+            raise DatabaseError(f"Could not create the folder for the database {path}: {e}") from e
 
         is_new = self._check_if_new()
         with self._errors_explained():
@@ -176,14 +176,14 @@ class Store:
         """Do the check itself. Call it in a transaction."""
         [(version,)] = connection.execute("PRAGMA user_version")
         if version > SCHEMA_VERSION:
-            raise ExCalError(
+            raise DatabaseError(
                 f"The database {self.path} is from a newer version of ExCal. Update ExCal to use it"
             )
         names = {name for (name,) in connection.execute("SELECT name FROM sqlite_master")}
         if version < 1 and not names:
             return True
         if version < 1 or not TABLES <= names:
-            raise ExCalError(
+            raise DatabaseError(
                 f"The database {self.path} belongs to another program. "
                 "Check the database path in your config"
             )
@@ -242,11 +242,11 @@ class Store:
         # Text typed in a broken encoding can't be stored, which isn't a SQLite error
         except (sqlite3.Error, UnicodeEncodeError, OSError) as e:
             if _is_busy(e):
-                raise ExCalError(
+                raise DatabaseBusyError(
                     f"The database {self.path} is busy: another program is using it. "
                     "Nothing was saved. Try again in a moment"
                 ) from e
-            raise ExCalError(f"Could not use the database {self.path}: {e}") from e
+            raise DatabaseError(f"Could not use the database {self.path}: {e}") from e
 
     def _find(self, select: str, row_id: int) -> Optional[Expense]:
         if abs(row_id) > MAX_INTEGER:
