@@ -1,9 +1,7 @@
-import json
 from datetime import datetime
 
 import pytest
 
-import storage
 from errors import ExCalError
 from printing import print_subscription_change
 
@@ -17,46 +15,48 @@ def subscriptions(tracker):
     return manager
 
 
-def saved(data_dir):
-    return [s["description"] for s in json.loads((data_dir / "subscriptions.json").read_text())]
+def saved(make_tracker):
+    """The descriptions of the subscriptions a fresh run finds."""
+    return [s.description for s in make_tracker().subscriptions_manager.subscriptions]
 
 
-def test_month_changes_do_not_leak_into_subscriptions(tracker, subscriptions, data_dir):
+def test_month_changes_do_not_leak_into_subscriptions(tracker, subscriptions, make_tracker):
     tracker.add_expense(7, "Food", "lunch", "2024-01-05")
     tracker.get_expenses(JAN)[0].amount = 1
     tracker.delete_expense(0, "2024", "1")
 
     assert [(s.description, s.amount) for s in subscriptions.subscriptions] == [("Gym", 98)]
     subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
-    assert saved(data_dir) == ["Gym", "Music"]
+    assert saved(make_tracker) == ["Gym", "Music"]
 
 
-def test_update_and_delete(subscriptions, data_dir):
+def test_update_and_delete(subscriptions, make_tracker):
     subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
     subscriptions.update_subscription(0, 50, "Bills", "Pool", "2023-07-05")
-    assert saved(data_dir) == ["Pool", "Music"]
+    assert saved(make_tracker) == ["Pool", "Music"]
     subscriptions.delete_subscription(0)
-    assert saved(data_dir) == ["Music"]
+    assert saved(make_tracker) == ["Music"]
 
 
 @pytest.mark.parametrize("index", [-1, 1])
-def test_unknown_ids_are_rejected(subscriptions, data_dir, index):
+def test_unknown_ids_are_rejected(subscriptions, make_tracker, index):
     with pytest.raises(ExCalError, match="does not exist"):
         subscriptions.update_subscription(index, 5, "Bills", "x", "2023-07-05")
     with pytest.raises(ExCalError, match="does not exist"):
         subscriptions.delete_subscription(index)
-    assert saved(data_dir) == ["Gym"]
+    assert saved(make_tracker) == ["Gym"]
 
 
 @pytest.mark.parametrize("amount", [float("nan"), 0, -50])
-def test_bad_amounts_are_rejected(subscriptions, data_dir, amount):
+def test_bad_amounts_are_rejected(subscriptions, make_tracker, amount):
     with pytest.raises(ExCalError, match="Amount"):
         subscriptions.add_subscription(amount, "Bills", "x", "2023-07-05")
     with pytest.raises(ExCalError, match="Amount"):
         subscriptions.update_subscription(0, amount, "Bills", "x", "2023-07-05")
-    assert saved(data_dir) == ["Gym"]
+    assert saved(make_tracker) == ["Gym"]
 
 
+@pytest.mark.json_files
 @pytest.mark.parametrize("content", ["", '[{"amount": 98', "5", '[{"amount": 1}]'])
 def test_corrupt_file_is_never_overwritten(make_tracker, data_dir, content):
     path = data_dir / "subscriptions.json"
@@ -66,17 +66,14 @@ def test_corrupt_file_is_never_overwritten(make_tracker, data_dir, content):
     assert path.read_text() == content
 
 
-def test_failed_save_keeps_old_subscriptions(subscriptions, data_dir, monkeypatch):
-    def fail(*args):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(storage.os, "replace", fail)
+def test_failed_save_keeps_old_subscriptions(subscriptions, make_tracker, break_saves):
+    break_saves()
     with pytest.raises(ExCalError, match="disk full"):
         subscriptions.add_subscription(10, "Bills", "Music", "2023-07-05")
     with pytest.raises(ExCalError, match="disk full"):
         subscriptions.delete_subscription(0)
 
-    assert saved(data_dir) == ["Gym"]
+    assert saved(make_tracker) == ["Gym"]
     assert [s.description for s in subscriptions.subscriptions] == ["Gym"]
 
 
@@ -101,7 +98,7 @@ def test_existing_month_is_not_changed_by_new_subscriptions(make_tracker):
     assert [e.description for e in make_tracker().get_expenses(JAN)] == ["lunch"]
 
 
-def test_start_date_is_normalised_and_validated(tracker, data_dir):
+def test_start_date_is_normalised_and_validated(tracker, make_tracker):
     manager = tracker.subscriptions_manager
     manager.add_subscription(98, "Bills", "Gym", "2023/7/5")
     assert manager.subscriptions[0].date == "2023-07-05"
@@ -109,9 +106,10 @@ def test_start_date_is_normalised_and_validated(tracker, data_dir):
         manager.add_subscription(98, "Bills", "Bad", "2023-13-01")
     with pytest.raises(ExCalError, match="Invalid date"):
         manager.update_subscription(0, 98, "Bills", "Bad", "soon")
-    assert saved(data_dir) == ["Gym"]
+    assert saved(make_tracker) == ["Gym"]
 
 
+@pytest.mark.json_files
 def test_undated_subscription_gives_a_clear_error(make_tracker, data_dir):
     (data_dir / "subscriptions.json").write_text(
         '[{"amount": 98, "category": "Bills", "description": "Gym", "date": "-"}]'

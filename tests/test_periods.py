@@ -65,11 +65,11 @@ def test_year_skips_months_without_a_file(tracker, capsys):
     assert "Total Expenses: $30.00" in capsys.readouterr().out  # June's Gym and expense too
 
 
-def test_delete_with_a_year_needs_a_month(tracker):
+def test_delete_with_a_year_needs_a_month(tracker, make_tracker):
     tracker.add_expense(10, "Food", "kept", "2023-03-02")
     with pytest.raises(ExCalError, match="-m"):
         tracker.delete_expense(0, "2023")
-    assert len(tracker.get_expenses(datetime(2023, 3, 1))) == 1
+    assert len(make_tracker().get_expenses(datetime(2023, 3, 1))) == 1
 
 
 @pytest.mark.parametrize("year, month", [("2023", "13"), ("2023", "0"), ("2023", "x"), ("x", "1"), ("23", "1")])
@@ -85,9 +85,10 @@ def test_invalid_year_or_month(tracker, year, month):
             call(year, month)
 
 
-def test_add_rejects_unknown_category_and_bad_date(tracker, data_dir):
+def test_add_rejects_unknown_category_and_bad_date(tracker, month_is_saved):
     with pytest.raises(ExCalError, match="Category Nope"):
         tracker.add_expense(5, "Nope", "x")
     with pytest.raises(ExCalError, match="Invalid date"):
         tracker.add_expense(5, "Food", "x", "2023-13-01")
-    assert list(data_dir.iterdir()) == []
+    assert not month_is_saved()
+    assert not any(month_is_saved("2023", str(month)) for month in range(1, 13))

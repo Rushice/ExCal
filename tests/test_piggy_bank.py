@@ -1,9 +1,7 @@
-import json
 from datetime import datetime
 
 import pytest
 
-import storage
 from errors import ExCalError
 from printing import (
     print_added_expense,
@@ -23,10 +21,6 @@ def balance(make_tracker, capsys):
     return capsys.readouterr().out.strip()
 
 
-def fail(*args):
-    raise OSError("disk full")
-
-
 def test_piggy_bank_is_not_a_category(tracker, capsys):
     print_categories(tracker.category_manager.categories)
     assert "Piggy bank" not in capsys.readouterr().out
@@ -38,7 +32,7 @@ def test_balance_is_zero_when_nothing_is_stored(make_tracker, capsys):
     assert balance(make_tracker, capsys) == "Piggy bank balance: $0.00"
 
 
-def test_deposits_add_to_the_month_and_the_balance_across_runs(make_tracker, data_dir, capsys):
+def test_deposits_add_to_the_month_and_the_balance_across_runs(make_tracker, capsys):
     print_deposit(make_tracker().deposit(500, "2024", "1"))
     assert "✓ Deposited $500.00 into the piggy bank for 2024-01. Deposited this month: $500.00" in (
         capsys.readouterr().out
@@ -49,9 +43,9 @@ def test_deposits_add_to_the_month_and_the_balance_across_runs(make_tracker, dat
     assert balance(make_tracker, capsys) == "Piggy bank balance: $850.50"
     assert make_tracker().get_deposits(datetime(2024, 1, 1)) == 750.5
     assert make_tracker().get_deposits(datetime(2024, 2, 1)) == 100
-
-    saved = json.loads((data_dir / "2024-01").read_text())
-    assert saved == {"salary": 0, "deposited": 750.5, "expenses": []}
+    # A deposit is not an expense or a salary
+    assert make_tracker().get_expenses(datetime(2024, 1, 1)) == []
+    assert make_tracker().get_salary(datetime(2024, 1, 1)) == 0
 
 
 def test_deposit_defaults_to_this_month(make_tracker, fixed_now, capsys):
@@ -86,10 +80,10 @@ def test_taking_a_deposit_out_can_leave_the_balance_below_zero(make_tracker, cap
 
 
 @pytest.mark.parametrize("amount", [0, 0.001, float("nan"), float("inf")])
-def test_unusable_deposits_are_refused(make_tracker, data_dir, amount):
+def test_unusable_deposits_are_refused(make_tracker, month_is_saved, amount):
     with pytest.raises(ExCalError, match="Amount must be"):
         make_tracker().deposit(amount, "2024", "1")
-    assert not (data_dir / "2024-01").exists()
+    assert not month_is_saved("2024", "1")
 
 
 def test_setting_deposits_moves_the_balance_by_the_difference(make_tracker, capsys):
@@ -110,19 +104,20 @@ def test_setting_deposits_refuses_a_negative_total(make_tracker, capsys):
     assert make_tracker().get_deposits(datetime(2024, 1, 1)) == 500
 
 
-def test_a_failed_save_leaves_the_deposits_and_balance(make_tracker, monkeypatch, capsys):
+def test_a_failed_save_leaves_the_deposits_and_balance(make_tracker, break_saves, capsys):
     make_tracker().deposit(500, "2024", "1")
     tracker = make_tracker()
-    with monkeypatch.context() as m:
-        m.setattr(storage.os, "replace", fail)
-        with pytest.raises(ExCalError, match="disk full"):
-            tracker.deposit(100, "2024", "1")
-        with pytest.raises(ExCalError, match="disk full"):
-            tracker.set_deposits(100, "2024", "1")
-    assert tracker.get_deposits(datetime(2024, 1, 1)) == 500
+    break_saves()
+    with pytest.raises(ExCalError, match="disk full"):
+        tracker.deposit(100, "2024", "1")
+    with pytest.raises(ExCalError, match="disk full"):
+        tracker.set_deposits(100, "2024", "1")
+    for run in (tracker, make_tracker()):
+        assert run.get_deposits(datetime(2024, 1, 1)) == 500
     assert balance(make_tracker, capsys) == "Piggy bank balance: $500.00"
 
 
+@pytest.mark.json_files
 @pytest.mark.parametrize("deposited", ['"5"', "true", "null"])
 def test_a_corrupt_deposit_total_is_never_overwritten(make_tracker, data_dir, deposited):
     path = data_dir / "2024-01"
@@ -133,6 +128,7 @@ def test_a_corrupt_deposit_total_is_never_overwritten(make_tracker, data_dir, de
     assert path.read_text() == content
 
 
+@pytest.mark.json_files
 def test_files_without_a_deposit_total_have_deposited_nothing(make_tracker, data_dir):
     (data_dir / "2024-01").write_text('{"salary": 4000, "expenses": []}')
     assert make_tracker().get_deposits(datetime(2024, 1, 1)) == 0
@@ -153,6 +149,7 @@ def test_set_refuses_a_negative_balance(make_tracker, capsys):
     assert balance(make_tracker, capsys) == "Piggy bank balance: $10.00"
 
 
+@pytest.mark.json_files
 @pytest.mark.parametrize("content", [b"", b"[]", b'{"balance": "5"}', b"{}", b"\xff"])
 def test_corrupt_balance_is_never_overwritten(make_tracker, data_dir, content):
     path = data_dir / "piggybank.json"
@@ -214,11 +211,11 @@ def test_a_purchase_takes_its_amount_out_of_the_balance(make_tracker, capsys):
     assert balance(make_tracker, capsys) == "Piggy bank balance: $500.00"
 
 
-def test_a_purchase_over_the_balance_is_refused_and_saves_nothing(make_tracker, data_dir, capsys):
+def test_a_purchase_over_the_balance_is_refused_and_saves_nothing(make_tracker, month_is_saved, capsys):
     make_tracker().piggy_bank.set_balance(100)
     with pytest.raises(ExCalError, match=r"only \$100.00 in the piggy bank"):
         make_tracker().add_expense(100.01, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
-    assert not (data_dir / "2024-01").exists()
+    assert not month_is_saved("2024", "1")
     assert balance(make_tracker, capsys) == "Piggy bank balance: $100.00"
 
     make_tracker().add_expense(100, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
@@ -271,6 +268,7 @@ def test_view_without_piggy_bank_rows_shows_only_the_total(tracker, capsys):
     assert "Budgeted" not in out
 
 
+@pytest.mark.json_files
 def test_files_saved_before_purchases_existed_still_load(make_tracker, data_dir, capsys):
     (data_dir / "2024-01").write_text(
         '{"salary": 4000, "expenses": [{"amount": 40, "category": "Food", '

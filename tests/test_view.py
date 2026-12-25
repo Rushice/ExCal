@@ -134,8 +134,9 @@ def test_date_range_warns_about_missing_months(view, tracker, capsys, from_date,
         assert f"No saved data for {text}" in warning
 
 
-def test_missing_months_split_at_today(view, tracker, data_dir, capsys):
-    (data_dir / "2024-03").unlink()
+def test_missing_months_split_at_today(tracker, capsys):
+    tracker.add_expense(20, "Food", "jan", "2024-01-10")
+    tracker.add_expense(7, "Bills", "jun", "2024-06-01")
     print_expense_list(tracker.view_all_expenses(from_date="2024-02-01", to_date="2024-04-30"))
     out = capsys.readouterr().out
     assert "No saved data for 2024-02 to 2024-03. Skipped" in out
@@ -168,6 +169,7 @@ def test_single_month_reports_warn_when_the_month_is_not_saved(view, show_report
         assert "Warning" not in capsys.readouterr().out
 
 
+@pytest.mark.json_files
 def test_other_files_in_the_data_folder_are_ignored(view, data_dir):
     for name in ("2024-13", "2024-7", "2025-01.bak", "notes"):
         (data_dir / name).write_text("not a month file")

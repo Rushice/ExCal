@@ -1,4 +1,4 @@
-import json
+import re
 
 import pytest
 
@@ -34,7 +34,13 @@ def repl(tmp_path, monkeypatch, capsys):
     return run
 
 
-def test_commands_share_data(repl, tmp_path):
+def saved_descriptions(repl):
+    """The descriptions a separate run lists for January 2024, in the order they were added."""
+    out = repl(argv=["view", "-y", "2024", "-m", "1"]).out
+    return re.findall(r"^\d+ .*\$\S+ +(.+)$", out, re.MULTILINE)
+
+
+def test_commands_share_data(repl):
     out, err = repl(
         'add 12.50 Food "Mom\'s lunch" -d 2024-01-02',
         "add 5 Fun Game -d 2024-01-03",
@@ -45,8 +51,7 @@ def test_commands_share_data(repl, tmp_path):
     assert "Mom's lunch" in out
     assert "Total Expenses: $12.50" in out
     assert err == ""
-    saved = json.loads((tmp_path / "data" / "2024-01").read_text())
-    assert [e["description"] for e in saved["expenses"]] == ["Mom's lunch"]
+    assert saved_descriptions(repl) == ["Mom's lunch"]
 
 
 @pytest.mark.parametrize(
@@ -75,17 +80,12 @@ def test_new_subscription_reaches_a_month_already_viewed(repl):
     assert out.index("No expenses recorded yet.") < out.index("Total Expenses: $15.00")
 
 
-def test_changes_from_another_window_are_kept(repl, tmp_path):
-    path = tmp_path / "data" / "2024-01"
-
+def test_changes_from_another_window_are_kept(repl):
     def add_elsewhere():
-        data = json.loads(path.read_text())
-        data["expenses"].append({**data["expenses"][0], "description": "elsewhere"})
-        path.write_text(json.dumps(data))
+        main.main(["add", "1", "Food", "elsewhere", "-d", "2024-01-02"])
 
     repl("add 1 Food a -d 2024-01-02", add_elsewhere, "add 1 Food b -d 2024-01-03")
-    saved = json.loads(path.read_text())
-    assert [e["description"] for e in saved["expenses"]] == ["a", "elsewhere", "b"]
+    assert saved_descriptions(repl) == ["a", "elsewhere", "b"]
 
 
 @pytest.mark.parametrize("last", ["exit", "quit", " exit ", EOFError])

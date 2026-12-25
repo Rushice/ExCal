@@ -11,7 +11,6 @@ import pytest
 
 import config
 import main
-import storage
 from errors import ExCalError
 
 pytestmark = pytest.mark.usefixtures("fixed_now")
@@ -402,7 +401,13 @@ def replay(tmp_path, monkeypatch, capsys):
     return run
 
 
-@pytest.mark.parametrize("name", TRANSCRIPTS)
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(name, marks=pytest.mark.json_files if "$ corrupt " in transcript else ())
+        for name, transcript in TRANSCRIPTS.items()
+    ],
+)
 def test_output_is_exactly(replay, name):
     assert replay(TRANSCRIPTS[name]) == TRANSCRIPTS[name]
 
@@ -421,13 +426,9 @@ def test_output_is_exactly(replay, name):
         "subscriptions delete 0",
     ],
 )
-def test_a_failed_save_never_prints_success(replay, monkeypatch, command):
+def test_a_failed_save_never_prints_success(replay, break_saves, command):
     replay("$ add 1 Food kept\n$ subscriptions add 1 Food kept 2024-01-01\n")
-
-    def fail(*args):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(storage.os, "replace", fail)
+    break_saves()
     output = replay(f"$ {command}")
     assert "disk full" in output
     assert "✓" not in output

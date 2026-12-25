@@ -6,10 +6,19 @@ import datetime_parser
 import expense_tracker
 import periods
 import reports
+import storage
 from category_manager import CategoryManager
 from config import Config
 from expense_tracker import ExpenseTracker
 from subscriptions_manager import SubscriptionsManager
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "json_files: reads or writes data files directly because commands can't, such as "
+        "for corrupt files, files from older versions or files ExCal didn't write",
+    )
 
 
 @pytest.fixture
@@ -38,6 +47,28 @@ def make_tracker(tmp_path, data_dir):
 @pytest.fixture
 def tracker(make_tracker):
     return make_tracker()
+
+
+@pytest.fixture
+def month_is_saved(make_tracker):
+    """Tell whether a fresh run finds the month saved. The default is this month."""
+
+    def check(year=None, month=None):
+        warnings = make_tracker().view_all_expenses(year, month).warnings
+        assert all("No saved data" in warning for warning in warnings)
+        return not warnings
+
+    return check
+
+
+@pytest.fixture
+def break_saves(monkeypatch):
+    """Make every save from now on fail with "disk full"."""
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    return lambda: monkeypatch.setattr(storage.os, "replace", fail)
 
 
 @pytest.fixture

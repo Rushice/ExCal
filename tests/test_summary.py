@@ -118,6 +118,7 @@ def test_nothing_recorded(summary):
     assert "No expenses recorded for 2024-01." in out
 
 
+@pytest.mark.json_files
 def test_expenses_totalling_zero_do_not_crash(summary, data_dir):
     # Older versions could save amounts that rounded to zero
     (data_dir / "2024-01").write_text(
