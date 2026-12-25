@@ -94,6 +94,13 @@ def test_a_storage_error_does_not_end_the_session(repl, break_saves, database):
     assert "- Food (needs)" in out
 
 
+def test_an_unusable_database_does_not_end_the_session(repl, database):
+    database.write_text("not a database" * 100)
+    out, err = repl("view", database.unlink, "add 5 Food lunch", "view")
+    assert f"Error: Could not use the database {database}: file is not a database" in err
+    assert "lunch" in out
+
+
 @pytest.mark.parametrize("last", ["exit", "quit", " exit ", EOFError])
 def test_ways_to_leave(repl, last):
     assert repl("", KeyboardInterrupt, last).err == ""
