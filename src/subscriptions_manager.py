@@ -1,37 +1,25 @@
 from calendar import monthrange
 from dataclasses import replace
 from datetime import datetime
-from pathlib import Path
-from typing import List
+from typing import List, Tuple
 
 from amount import validate_amount
 from category_manager import CategoryManager
-from config import Config
 from datetime_parser import parse_datetime
 from errors import ExCalError
 from expense import Expense
-from storage import corrupt_file_error, read_json, write_json
+from store import Store
 
 
 class SubscriptionsManager:
-    def __init__(self, config: Config, category_manager: CategoryManager):
+    def __init__(self, store: Store, category_manager: CategoryManager):
+        self.store = store
         self.category_manager = category_manager
-        self.path = Path(config.data_folder) / "subscriptions.json"
-        self.subscriptions = self._load()
 
-    def _load(self) -> List[Expense]:
-        if not self.path.exists():
-            return []
-        data = read_json(self.path)
-        try:
-            return [Expense.from_dict(sub) for sub in data]
-        except TypeError as e:
-            raise corrupt_file_error(self.path, e) from e
-
-    def _save(self, subscriptions: List[Expense]) -> None:
-        """Save the given subscriptions, keeping the current ones if saving fails."""
-        write_json(self.path, [sub.to_dict() for sub in subscriptions])
-        self.subscriptions = subscriptions
+    @property
+    def subscriptions(self) -> List[Tuple[int, Expense]]:
+        """Each subscription with the ID that update and delete expect."""
+        return self.store.get_subscriptions()
 
     def get_subscriptions_for_month(self, year: int, month: int) -> List[Expense]:
         """
@@ -41,15 +29,8 @@ class SubscriptionsManager:
         on the last day of the month if the month is too short.
         """
         charges = []
-        for i, sub in enumerate(self.subscriptions):
-            try:
-                start = datetime.strptime(sub.date, "%Y-%m-%d")
-            except (TypeError, ValueError) as e:
-                raise ExCalError(
-                    f"Subscription {i} ({sub.description}) has an invalid start date "
-                    f"'{sub.date}'. Set one with 'subscriptions update'."
-                ) from e
-
+        for _, sub in self.subscriptions:
+            start = datetime.strptime(sub.date, "%Y-%m-%d")
             if (start.year, start.month) <= (year, month):
                 day = min(start.day, monthrange(year, month)[1])
                 charges.append(replace(sub, date=f"{year:04d}-{month:02d}-{day:02d}"))
@@ -57,24 +38,23 @@ class SubscriptionsManager:
 
     def add_subscription(self, amount: float, category: str, description: str, date: str) -> Expense:
         subscription = self._build(amount, category, description, date)
-        self._save([*self.subscriptions, subscription])
+        with self.store.write_transaction():
+            self.store.add_subscription(subscription)
         return subscription
 
     def update_subscription(
-        self, index: int, amount: float, category: str, description: str, date: str
+        self, subscription_id: int, amount: float, category: str, description: str, date: str
     ) -> Expense:
-        self._check_index(index)
-        subscription = self._build(amount, category, description, date)
-        subscriptions = self.subscriptions.copy()
-        subscriptions[index] = subscription
-        self._save(subscriptions)
+        with self.store.write_transaction():
+            self._find(subscription_id)
+            subscription = self._build(amount, category, description, date)
+            self.store.update_subscription(subscription_id, subscription)
         return subscription
 
-    def delete_subscription(self, index: int) -> Expense:
-        self._check_index(index)
-        subscriptions = self.subscriptions.copy()
-        subscription = subscriptions.pop(index)
-        self._save(subscriptions)
+    def delete_subscription(self, subscription_id: int) -> Expense:
+        with self.store.write_transaction():
+            subscription = self._find(subscription_id)
+            self.store.delete_subscription(subscription_id)
         return subscription
 
     def _build(self, amount: float, category: str, description: str, date: str) -> Expense:
@@ -86,6 +66,8 @@ class SubscriptionsManager:
             date=parse_datetime(date).strftime("%Y-%m-%d"),
         )
 
-    def _check_index(self, index: int) -> None:
-        if not 0 <= index < len(self.subscriptions):
-            raise ExCalError(f"Subscription with index {index} does not exist.")
+    def _find(self, subscription_id: int) -> Expense:
+        subscription = self.store.find_subscription(subscription_id)
+        if subscription is None:
+            raise ExCalError(f"Subscription with ID {subscription_id} does not exist.")
+        return subscription

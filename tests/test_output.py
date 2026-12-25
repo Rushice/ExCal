@@ -9,7 +9,7 @@ ROOT = Path(__file__).parent.parent
 
 def test_text_the_output_cannot_encode_does_not_crash(tmp_path):
     shutil.copytree(ROOT / "src", tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__"))
-    (tmp_path / "config.toml").write_text("dataFolder = 'd'\n[categories]\nneeds = ['Food']\n")
+    (tmp_path / "config.toml").write_text("database = 'd.db'\n[categories]\nneeds = ['Food']\n")
 
     def run(*args):
         return subprocess.run(

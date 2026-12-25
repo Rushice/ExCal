@@ -31,7 +31,7 @@ class ReportPeriod:
 
 
 def missing_month_warnings(missing: List[datetime]) -> List[str]:
-    """Warn about months in a report that have no file: nothing is tracked there."""
+    """Warn about months in a report that aren't saved: nothing is tracked there."""
     now = datetime.now()
     started = [m for m in missing if m <= now]
     future = [m for m in missing if m > now]
