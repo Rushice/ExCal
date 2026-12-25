@@ -7,11 +7,12 @@ from starlette.exceptions import HTTPException
 
 from errors import ConfigError, DatabaseBusyError, DatabaseError, ExCalError
 from web.access import AccessRules
-from web.pages import month
+from web.pages import month, summary
 from web.rendering import render
 
 ROUTERS = [
     month.router,
+    summary.router,
 ]
 
 # The status for each kind of ExCalError. The closest class in this list is used

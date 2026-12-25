@@ -21,4 +21,5 @@
 {% block content %}
 <h1>{{ view.month | month_name }}</h1>
 {% include "month_expenses.html" %}
+<p class="links"><a class="button" href="/summary/{{ view.month }}">Summary for {{ view.month | month_name }}</a></p>
 {% endblock %}
