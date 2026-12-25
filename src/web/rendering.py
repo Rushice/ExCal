@@ -10,8 +10,16 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from amount import format_money
 
 
-def render(request: Request, template: str, status: int = 200, **context: object) -> Response:
-    return _templates.TemplateResponse(request, template, context, status_code=status)
+def render(
+    request: Request,
+    template: str,
+    status: int = 200,
+    media_type: str = "text/html",
+    **context: object,
+) -> Response:
+    return _templates.TemplateResponse(
+        request, template, context, status_code=status, media_type=media_type
+    )
 
 
 def _month_name(month: str) -> str:
