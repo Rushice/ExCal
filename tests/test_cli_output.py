@@ -74,6 +74,52 @@ ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
 Total Expenses: $1,200.00
 """,
+    "editing": """\
+$ add 12.5 Food "Lunch out"
+Creating database <app>/excal.db
+
+✓ Added $12.50 to Food on 2024-03-15
+$ edit 1 -a 1300
+✓ Expense updated:
+1     2024-03-15   Food                 $1,300.00   Lunch out
+$ edit 1 --amount 13 --category trav --description Train --date 2024-04-02
+✓ Expense updated:
+1     2024-04-02   Travel               $13.00      Train
+$ edit 1 -c Bills -d 10
+✓ Expense updated:
+1     2024-03-10   Bills                $13.00      Train
+$ edit 1
+Error: Nothing to change. Give a new amount, category, description or date
+$ edit 9 -a 5
+Error: No expense with ID 9
+$ edit 1 -a 0
+Error: Amount must be at least 0.01
+$ edit 1 -c Fod
+Error: Category Fod does not exist. Did you mean Food?
+$ edit 1 -d 2024-02-30
+Error: Invalid date '2024-02-30'. Use YYYY-MM-DD, MM-DD or DD
+$ piggybank set 100
+✓ Piggy bank balance set from $0.00 to $100.00
+$ add 80 Travel Flights --from-piggybank
+
+✓ Added $80.00 to Travel on 2024-03-15, paid from the piggy bank
+$ edit 2 -a 100.01
+Error: Can't pay $20.01 more from the piggy bank: there is only $20.00 in the piggy bank
+$ edit 2 -a 95
+✓ Expense updated:
+2     2024-03-15   Travel               $95.00      Flights (paid from piggy bank)
+$ piggybank
+Piggy bank balance: $5.00
+$ view
+
+ID    Date         Category             Amount     Description
+--------------------------------------------------------------------------------
+1     2024-03-10   Bills                $13.00      Train
+2     2024-03-15   Travel               $95.00      Flights (paid from piggy bank)
+--------------------------------------------------------------------------------
+Total Expenses: $108.00
+Budgeted: $13.00
+""",
     "warnings": """\
 $ add 10 Food jan -d 2024-01-02
 Creating database <app>/excal.db
@@ -411,6 +457,7 @@ def test_output_is_exactly(replay, name):
     "command",
     [
         "add 5 Food x",
+        "edit 1 -a 5",
         "delete 1",
         "salary -a 5",
         "piggybank set 5",
@@ -462,6 +509,15 @@ def test_delete_refuses_a_month_or_year(replay, capsys, option):
     assert error.value.code == 2
     assert f"unrecognized arguments: {option}" in capsys.readouterr().err
     assert "kept" in replay("$ view")
+
+
+def test_edit_cannot_change_what_paid_for_an_expense(replay, capsys):
+    replay("$ add 5 Food kept")
+    with pytest.raises(SystemExit) as error:
+        main.main(["edit", "1", "-a", "6", "--from-piggybank"])
+    assert error.value.code == 2
+    assert "unrecognized arguments: --from-piggybank" in capsys.readouterr().err
+    assert "$5.00" in replay("$ view")
 
 
 @pytest.mark.parametrize("command", ["add 1e300 Food x", "piggybank set 1e17", "add 5 Food '\udcff'"])

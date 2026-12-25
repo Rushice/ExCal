@@ -265,3 +265,82 @@ def test_a_piggy_bank_purchase_stays_if_its_money_cannot_be_put_back(make_tracke
         make_tracker().delete_expense(1)
     assert [e.description for e in make_tracker().get_expenses(datetime(2024, 1, 1))] == ["Flights"]
     assert balance(make_tracker, capsys) == "Piggy bank balance: $60.00"
+
+
+def purchase(make_tracker, amount=40.0, left=60.0):
+    """Buy something from the piggy bank, leaving some money in it."""
+    make_tracker().deposit(1000, "2024", "1")
+    make_tracker().piggy_bank.set_balance(amount + max(left, 0))
+    make_tracker().add_expense(amount, "Food", "Flights", "2024-01-02", from_piggy_bank=True)
+    if left < 0:  # Only taking a deposit back out can do this
+        make_tracker().deposit(left, "2024", "1")
+
+
+@pytest.mark.parametrize(
+    "amount, left, new_amount, new_balance",
+    [
+        (40, 60, 55.5, "$44.50"),
+        (40, 60, 10, "$90.00"),
+        (40, 60, 100, "$0.00"),  # The increase is all that has to fit in the balance
+        (0.1, 0.2, 0.3, "$0.00"),
+        (40, -50, 30, "-$40.00"),
+        (40, -50, 40, "-$50.00"),
+    ],
+)
+def test_editing_a_purchase_moves_the_balance_by_the_difference(
+    make_tracker, capsys, amount, left, new_amount, new_balance
+):
+    purchase(make_tracker, amount, left)
+    edited = make_tracker().edit_expense(1, amount=new_amount)
+    [saved] = make_tracker().get_expenses(datetime(2024, 1, 1))
+    assert edited == saved
+    assert (saved.amount, saved.from_piggy_bank) == (new_amount, True)
+    assert balance(make_tracker, capsys) == f"Piggy bank balance: {new_balance}"
+
+
+@pytest.mark.parametrize(
+    "left, message",
+    [
+        (60, "Can't pay $60.01 more from the piggy bank: there is only $60.00 in the piggy bank"),
+        (-50, "Can't pay $60.01 more from the piggy bank: there is only -$50.00 in the piggy bank"),
+    ],
+)
+def test_an_increase_over_the_balance_is_refused_and_saves_nothing(
+    make_tracker, month_is_saved, capsys, left, message
+):
+    purchase(make_tracker, left=left)
+    with pytest.raises(ExCalError) as error:
+        make_tracker().edit_expense(1, amount=100.01, description="lost", date="2024-02-01")
+    assert str(error.value) == message
+    [saved] = make_tracker().get_expenses(datetime(2024, 1, 1))
+    assert (saved.amount, saved.description) == (40, "Flights")
+    assert not month_is_saved("2024", "2")
+    assert balance(make_tracker, capsys).endswith(f" {'-' if left < 0 else ''}${abs(left)}.00")
+
+
+def test_other_edits_of_a_purchase_leave_a_negative_balance_alone(make_tracker, capsys):
+    purchase(make_tracker, left=-50)
+    make_tracker().edit_expense(1, category="Bills", description="Hotel", date="2024-02-01")
+    [saved] = make_tracker().get_expenses(datetime(2024, 2, 1))
+    assert (saved.category, saved.description, saved.from_piggy_bank) == ("Bills", "Hotel", True)
+    assert balance(make_tracker, capsys) == "Piggy bank balance: -$50.00"
+
+
+def test_editing_any_other_expense_leaves_the_balance_alone(make_tracker, capsys):
+    make_tracker().piggy_bank.set_balance(10)
+    make_tracker().add_expense(40, "Food", "lunch", "2024-01-02")
+    make_tracker().edit_expense(1, amount=400)
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $10.00"
+
+
+def test_an_edited_purchase_stays_as_it_was_if_the_balance_cannot_be_saved(
+    make_tracker, month_is_saved, break_saves, capsys
+):
+    purchase(make_tracker)
+    break_saves("piggy_bank")
+    with pytest.raises(ExCalError, match="disk full"):
+        make_tracker().edit_expense(1, amount=50, date="2024-02-01")
+    [saved] = make_tracker().get_expenses(datetime(2024, 1, 1))
+    assert saved.amount == 40
+    assert not month_is_saved("2024", "2")
+    assert balance(make_tracker, capsys) == "Piggy bank balance: $60.00"
