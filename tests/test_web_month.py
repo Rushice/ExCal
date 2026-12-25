@@ -78,11 +78,12 @@ def test_sorting_in_both_directions(march, read_page):
     assert in_order(read_page("/?sort=&reverse=true"), "Lunch", "Feast", "Rent")
 
 
-def test_the_filter_form_shows_what_is_in_use(march, client):
-    page = client.get("/?category=foo&sort=amount&reverse=true").text
-    assert "Showing Food by amount, reversed" in " ".join(page.split())
-    assert 'value="Food" checked' in page and 'value="Bills" checked' not in page
-    assert 'value="amount" selected' in page
+def test_the_filter_form_shows_what_is_in_use(march, read_page, read_tags):
+    address = "/?category=foo&sort=amount&reverse=true"
+    assert "Showing Food by amount, reversed" in read_page(address)
+    checked = [(tag["name"], tag["value"]) for tag in read_tags(address, "input") if "checked" in tag]
+    assert checked == [("category", "Food"), ("reverse", "true")]
+    assert [tag["value"] for tag in read_tags(address, "option") if "selected" in tag] == ["amount"]
 
 
 @pytest.mark.parametrize(

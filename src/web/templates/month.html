@@ -3,19 +3,9 @@
 {% block title %}{{ view.month | month_name }}{% endblock %}
 
 {% block switcher %}
-<div class="switcher">
-  {% if view.previous %}
-  <a class="button" href="/month/{{ view.previous }}" aria-label="Previous month" rel="prev">‹</a>
-  {% endif %}
-  <form action="/month">
-    <input type="month" name="month" value="{{ view.month }}" aria-label="Month" required
-           min="1000-01" max="9999-12" pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM">
-    <button>Go</button>
-  </form>
-  {% if view.next %}
-  <a class="button" href="/month/{{ view.next }}" aria-label="Next month" rel="next">›</a>
-  {% endif %}
-</div>
+{% with address = "/month", field = "month", unit = "month", shown = view.month, previous = view.previous, next = view.next %}
+{% include "_switcher.html" %}
+{% endwith %}
 {% endblock %}
 
 {% block content %}
