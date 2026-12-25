@@ -91,6 +91,9 @@ button:disabled { opacity: 0.55; cursor: default; }
 .fields label { color: var(--muted); font-size: 0.875rem; }
 .fields .wide { grid-column: 1 / -1; }
 .fields input, .fields select { display: block; width: 100%; margin-top: 0.2rem; font-size: 1rem; }
+.card > button + .messages:not(:empty), .filter form > button + .messages:not(:empty) { margin-top: 0.75rem; }
+.filter form > .fields { margin-bottom: 0.75rem; }
+.messages .cleared { visibility: hidden; }
 .messages p { margin: 0 0 0.75rem; }
 /* Above the list, and in view while scrolling through it */
 #list-messages { position: sticky; top: 0.5rem; z-index: 1; }

@@ -2,7 +2,24 @@
 {% set active_page = "piggy_bank" %}
 {% block title %}Piggy bank{% endblock %}
 
+{% block switcher %}
+{% with address = "/piggybank", field = "month", unit = "month", shown = view.month, previous = view.previous, next = view.next %}
+{% include "_switcher.html" %}
+{% endwith %}
+{% endblock %}
+
 {% block content %}
 <h1>Piggy bank</h1>
 {% include "piggy_bank_figures.html" %}
+{% with form = deposit_form, month = view.month %}{% include "add_deposit.html" %}{% endwith %}
+<details class="filter">
+  <summary>Correct {{ view.month | month_name }}'s deposits</summary>
+  <p>This replaces the month's total, and moves the balance by the difference.</p>
+  {% with form = deposits_form %}{% include "amount_form.html" %}{% endwith %}
+</details>
+<details class="filter">
+  <summary>Set the balance</summary>
+  <p>For money set aside before using ExCal, or to correct it. No month's deposits change.</p>
+  {% with form = balance_form %}{% include "amount_form.html" %}{% endwith %}
+</details>
 {% endblock %}
