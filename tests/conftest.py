@@ -160,6 +160,7 @@ def read_form(html, form_id):
 
     class Reader(HTMLParser):
         inside = False
+        select = None
 
         def handle_starttag(self, tag, attrs):
             attrs = dict(attrs)
@@ -172,6 +173,12 @@ def read_form(html, form_id):
                 is_choice = attrs.get("type") in ("checkbox", "radio")
                 if not is_choice or "checked" in attrs:
                     fields[attrs["name"]] = attrs.get("value", "")
+            elif tag == "select" and self.inside:
+                self.select = attrs["name"]
+            elif tag == "option" and self.inside:
+                # Without a selected option, a browser sends the first one
+                if "selected" in attrs or self.select not in fields:
+                    fields[self.select] = attrs["value"]
 
         def handle_endtag(self, tag):
             if tag == "form":
@@ -202,6 +209,24 @@ def visible_text(html):
 
     Reader().feed(html)
     return re.sub(r"\s+", " ", " ".join(words)).strip()
+
+
+@pytest.fixture
+def read_tags(client):
+    """Request a page, and return the attributes of each of its tags of one kind."""
+
+    def read(address, wanted):
+        tags = []
+
+        class Reader(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                if tag == wanted:
+                    tags.append(dict(attrs))
+
+        Reader().feed(client.get(address).text)
+        return tags
+
+    return read
 
 
 @pytest.fixture

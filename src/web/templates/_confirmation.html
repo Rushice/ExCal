@@ -1,0 +1,2 @@
+<p class="done" role="status">{{ confirmation }}
+  {%- if saved_month and saved_month != shown.month %}. It went to <a href="/month/{{ saved_month }}">{{ saved_month | month_name }}</a>{% endif %}</p>

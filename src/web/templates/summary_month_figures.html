@@ -1,4 +1,4 @@
 {# The part of a month's summary that depends on what is saved. Replies to changes replace it #}
 <section id="summary-figures" {%- if replaces_figures is defined %} hx-swap-oob="true"{% endif %}>
-  {% with name = month | month_name %}{% include "_summary.html" %}{% endwith %}
+  {% with summary = view.summary, name = view.period.key | month_name %}{% include "_summary.html" %}{% endwith %}
 </section>

@@ -3,28 +3,21 @@
 {% block title %}{{ view.month | month_name }}{% endblock %}
 
 {% block switcher %}
-<div class="switcher">
-  {% if view.previous %}
-  <a class="button" href="/month/{{ view.previous }}" aria-label="Previous month" rel="prev">‹</a>
-  {% endif %}
-  <form action="/month">
-    <input type="month" name="month" value="{{ view.month }}" aria-label="Month" required
-           min="1000-01" max="9999-12" pattern="[0-9]{4}-[0-9]{2}" placeholder="YYYY-MM">
-    <button>Go</button>
-  </form>
-  {% if view.next %}
-  <a class="button" href="/month/{{ view.next }}" aria-label="Next month" rel="next">›</a>
-  {% endif %}
-</div>
+{% with address = "/month", field = "month", unit = "month", shown = view.month, previous = view.previous, next = view.next %}
+{% include "_switcher.html" %}
+{% endwith %}
 {% endblock %}
 
 {% block content %}
 <h1>{{ view.month | month_name }}</h1>
 {% include "add_expense.html" %}
+{# Stays in view however far down the list the change was made #}
+<div id="list-messages" class="messages" aria-live="polite"></div>
 {% include "month_expenses.html" %}
+<p class="links"><a class="button" href="/summary/{{ view.month }}">Summary for {{ view.month | month_name }}</a></p>
+{# Last, so that a second tap can't open a link that moved under it #}
 <details class="filter">
   <summary>Set salary</summary>
   {% with form = salary_form(view.month, shown.query) %}{% include "amount_form.html" %}{% endwith %}
 </details>
-<p class="links"><a class="button" href="/summary/{{ view.month }}">Summary for {{ view.month | month_name }}</a></p>
 {% endblock %}

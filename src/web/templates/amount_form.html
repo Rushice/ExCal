@@ -1,15 +1,15 @@
 {# On success this form is replaced by an empty one, and if refused by itself with what was typed #}
-<form id="{{ form.id }}" hx-put="{{ form.address }}" hx-swap="outerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
+{# Without htmx, the method and action give an error page instead of seeming to save it #}
+<form id="{{ form.id }}" method="post" action="{{ form.address }}" hx-put="{{ form.address }}"
+      hx-swap="outerHTML" hx-sync="closest main:drop" hx-disabled-elt="find button">
   <div class="fields">
     <label class="wide">{{ form.label }}
       <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
     </label>
   </div>
-  <div class="messages">
-    {% if confirmation is defined %}
-    <p class="done" role="status">{{ confirmation }}</p>
-    {% endif %}
-    {% include "_errors.html" %}
-  </div>
+  {# Below the button, so that clearing it can't move something else under a second tap #}
   <button>{{ form.button }}</button>
+  <div class="messages">
+    {%- if confirmation is defined %}<p class="done" role="status">{{ confirmation }}</p>{% endif %}
+    {%- include "_errors.html" %}</div>
 </form>

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
@@ -31,7 +31,7 @@ def jump_to_month(month: str = "") -> Response:
     return RedirectResponse(f"/month/{month_key(parse_month_key(month))}", status_code=303)
 
 
-def _show_month(request: Request, month: str | None, options: ListOptions) -> Response:
+def _show_month(request: Request, month: Optional[str], options: ListOptions) -> Response:
     with request_tracker() as tracker:
         context = month_context(tracker, month, options)
         context |= add_form_context(tracker.category_manager.categories)

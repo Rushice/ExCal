@@ -50,13 +50,21 @@ def print_added_expense(expense: Expense) -> None:
     print(f"\n{added_expense_message(expense)}")
 
 
+def edited_expense_message() -> str:
+    return "✓ Expense updated"
+
+
 def print_edited_expense(expense: Expense) -> None:
-    print("✓ Expense updated:")
+    print(f"{edited_expense_message()}:")
     _print_expense_line(expense)
 
 
+def deleted_expense_message() -> str:
+    return "✓ Expense deleted successfully!"
+
+
 def print_deleted_expense() -> None:
-    print("✓ Expense deleted successfully!")
+    print(deleted_expense_message())
 
 
 def print_expense_list(expenses: ExpenseList) -> None:

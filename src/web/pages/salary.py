@@ -39,11 +39,9 @@ def set_salary(
     def save(tracker: ExpenseTracker, amount: float) -> Tuple[str, Dict[str, Any]]:
         confirmation = salary_change_message(tracker.set_salary(amount, year, number))
         if shown_on.page == "summary":
-            summary = tracker.view_summary(year, number)
             return confirmation, {
                 "figures": "summary_month_figures.html",
-                "summary": summary,
-                "month": month,
+                "view": tracker.view_period_summary(month),
                 "replaces_figures": True,
             }
         shown = ShownMonth(month=month, **shown_on.model_dump(exclude={"page"}))
