@@ -151,7 +151,9 @@ wants = 30
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
 - ExCal looks for `config.toml` next to the binary (or in the project folder when running from source), then in the current folder.
 
-If something in `config.toml` is wrong, ExCal stops with an error saying what to fix, and your data is not touched:
+To give one machine its own settings, copy `config.toml` to `config.local.toml` in the same folder and edit the copy. In each folder it checks, ExCal uses `config.local.toml` instead of `config.toml` if it exists. The two are never merged, so `config.local.toml` needs every setting you want, and a relative `dataFolder` in it is relative to its own folder. Git ignores `config.local.toml`, so your changes to it don't get in the way of `git pull`.
+
+If something in the config file is wrong, ExCal stops with an error saying what to fix, and your data is not touched:
 
 ```
 Error: Category 'food' is listed more than once in /path/to/config.toml
