@@ -58,6 +58,24 @@ class ExpenseList:
 
 
 @dataclass
+class MonthView:
+    """Everything the web app shows for one month. Months are given as YYYY-MM."""
+
+    month: str
+    # The months beside it, or None if ExCal can't use them
+    previous: Optional[str]
+    next: Optional[str]
+    is_saved: bool
+    expenses: ExpenseList
+    salary: float
+    # What saving something in the month would add to it. Empty if it is already saved
+    coming_subscriptions: List[Expense]
+    # The categories to filter by, and those of them that were asked for
+    category_choices: List[str]
+    chosen_categories: List[str]
+
+
+@dataclass
 class BreakdownLine:
     name: str
     amount: float

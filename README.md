@@ -14,6 +14,7 @@
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - All your data in one SQLite database file
 - Interactive mode for running several commands in a row
+- An optional web app for viewing your months in a browser
 
 ## Installation
 
@@ -131,6 +132,24 @@ excal> exit
 - The up arrow brings back earlier commands.
 - Put text with spaces or an apostrophe in double quotes, such as `"Mom's lunch"`.
 
+### Web app
+
+The web app shows your months in a browser, from the same database as the command line. It is only for viewing: use the commands above to change anything. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
+
+```bash
+uv sync --extra web
+uv run --extra web src/serve.py
+```
+
+Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the terminal to stop the server.
+
+- It opens on the current month, with its expenses, totals, salary and deposits. Use the arrows or the month box to see another month.
+- **Filter and sort** does what `view -c`, `-s` and `-r` do. The choices are kept in the address, so you can bookmark them.
+- A month that isn't saved shows the subscriptions that will be added to it. Looking at a month never saves it.
+- Every page shows what is saved at that moment, so reload it to see changes made from the command line.
+
+There is no login, so the server only accepts connections from the computer it runs on. This can't be changed.
+
 ## Configuration
 
 `config.toml` sets your database file and categories:
@@ -150,6 +169,7 @@ wants = 30
 ```
 
 - `database` is the file that holds all your data. It is required, and relative to the folder containing `config.toml` unless you give a full path.
+- `port` is optional, and is where the web app listens. It is a whole number from 1 to 65535, and 8000 if you leave it out. Put it above `[categories]`, such as `port = 9000`, and restart the web app after changing it.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
 - Each category needs a name and can only be listed once, across all groups. Case is ignored, so `Food` and `food` count as the same category.
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.

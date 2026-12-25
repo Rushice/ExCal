@@ -1,0 +1,12 @@
+<ul class="rows">
+  {% for expense in rows %}
+  <li>
+    <span class="description">{{ expense.description }}
+      {% if expense.from_piggy_bank %}<span class="tag">Paid from piggy bank</span>{% endif %}
+    </span>
+    <span class="amount">{{ expense.amount | money }}</span>
+    <time datetime="{{ expense.date }}">{{ expense.date | short_date }}</time>
+    <span class="category">{{ expense.category }}</span>
+  </li>
+  {% endfor %}
+</ul>

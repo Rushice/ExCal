@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}{% endblock %} · ExCal</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  {# At the bottom on phones, within reach of a thumb, and at the top on wider screens #}
+  <header class="bars">
+    {% block switcher %}{% endblock %}
+    {% set active_page = active_page | default("") %}
+    <nav class="pages" aria-label="Pages">
+      <a href="/" {% if active_page == "month" %}aria-current="page"{% endif %}>Month</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

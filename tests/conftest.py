@@ -1,11 +1,14 @@
+import re
 import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
+import config as config_module
 import datetime_parser
 import expense_tracker
 import periods
@@ -89,6 +92,53 @@ def break_saves(database):
                     )
 
     return refuse
+
+
+@pytest.fixture
+def client(make_tracker, tmp_path, monkeypatch):
+    """Sends HTTP requests to the web app, which uses the same config and database as make_tracker."""
+    # Only imported by tests that need it, as it is slow
+    from fastapi.testclient import TestClient
+
+    from web.app import create_app
+
+    monkeypatch.setattr(config_module, "app_folder", lambda: tmp_path)
+    return TestClient(create_app(), base_url="http://localhost", follow_redirects=False)
+
+
+@pytest.fixture
+def read_page(client):
+    """Request a page, check its status, and return its text as a reader would see it."""
+
+    def read(address, status=200):
+        response = client.get(address)
+        assert response.status_code == status, response.text
+        assert response.headers["content-type"] == "text/html; charset=utf-8"
+        return visible_text(response.text)
+
+    return read
+
+
+def visible_text(html):
+    """The page's text on one line, without its tags, title, scripts or styles."""
+    words = []
+    hidden = []
+
+    class Reader(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag in ("title", "script", "style", "template"):
+                hidden.append(tag)
+
+        def handle_endtag(self, tag):
+            if hidden and hidden[-1] == tag:
+                hidden.pop()
+
+        def handle_data(self, data):
+            if not hidden:
+                words.append(data)
+
+    Reader().feed(html)
+    return re.sub(r"\s+", " ", " ".join(words)).strip()
 
 
 @pytest.fixture

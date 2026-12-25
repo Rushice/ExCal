@@ -1,5 +1,6 @@
 """Working with months. A month is represented by the datetime of its first day."""
 
+import re
 from datetime import datetime
 from typing import Iterable, List, Optional
 
@@ -9,6 +10,16 @@ from errors import ExCalError
 def parse_month_start(year: Optional[str], month: Optional[str]) -> datetime:
     """Return the chosen month, defaulting to the current year and month."""
     return datetime(parse_year(year), _parse_month(month), 1)
+
+
+def parse_month_key(text: Optional[str]) -> datetime:
+    """Return the month given as YYYY-MM, defaulting to the current one."""
+    if text is None:
+        return parse_month_start(None, None)
+    if not re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", text):
+        raise ExCalError(f"Invalid month '{text}'. Use YYYY-MM")
+    year, month = text.split("-")
+    return datetime(int(year), int(month), 1)
 
 
 def parse_year(text: Optional[str]) -> int:
@@ -38,6 +49,12 @@ def _parse_month(text: Optional[str]) -> int:
 def month_key(date: datetime) -> str:
     """The month in the form used for saving and messages, such as 2026-03."""
     return date.strftime("%Y-%m")
+
+
+def shift_month(month: datetime, by: int) -> Optional[datetime]:
+    """The month that many months later, or None if ExCal can't use its year."""
+    year, index = divmod(month.year * 12 + month.month - 1 + by, 12)
+    return datetime(year, index + 1, 1) if 1000 <= year <= 9999 else None
 
 
 def months_between(start: datetime, end: datetime) -> List[datetime]:

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from typing import Iterator, List, Optional
 from urllib.parse import quote
 
-from errors import ExCalError
+from errors import DatabaseBusyError, DatabaseError, ExCalError
 from expense import Expense
 
 # The steps that make the tables, from an empty database to version 1, then to version 2 and so
@@ -108,7 +108,7 @@ class Store:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            raise ExCalError(f"Could not create the folder for the database {path}: {e}") from e
+            raise DatabaseError(f"Could not create the folder for the database {path}: {e}") from e
 
         version = self._check_version()
         with self._errors_explained():
@@ -157,7 +157,7 @@ class Store:
             _delete_backup(backup)
             if not isinstance(e, ExCalError):
                 raise
-            raise ExCalError(
+            raise DatabaseError(
                 f"Could not upgrade the database {self.path}, so it was left as it was: "
                 f"{e.__cause__ or e}"
             ) from e
@@ -181,7 +181,7 @@ class Store:
                 _delete_backup(backup)
                 raise
         except (sqlite3.Error, OSError) as e:
-            raise ExCalError(
+            raise DatabaseError(
                 f"Could not copy the database {self.path} before upgrading it, "
                 f"so it was not upgraded: {e}"
             ) from e
@@ -246,14 +246,14 @@ class Store:
         """Do the check itself. Call it in a transaction."""
         [(version,)] = connection.execute("PRAGMA user_version")
         if version > SCHEMA_VERSION:
-            raise ExCalError(
+            raise DatabaseError(
                 f"The database {self.path} is from a newer version of ExCal. Update ExCal to use it"
             )
         names = {name for (name,) in connection.execute("SELECT name FROM sqlite_master")}
         if version < 1 and not names:
             return 0
         if version < 1 or not TABLES[version] <= names:
-            raise ExCalError(
+            raise DatabaseError(
                 f"The database {self.path} belongs to another program. "
                 "Check the database path in your config"
             )
@@ -312,11 +312,11 @@ class Store:
         # Text typed in a broken encoding can't be stored, which isn't a SQLite error
         except (sqlite3.Error, UnicodeEncodeError, OSError) as e:
             if _is_busy(e):
-                raise ExCalError(
+                raise DatabaseBusyError(
                     f"The database {self.path} is busy: another program is using it. "
                     "Nothing was saved. Try again in a moment"
                 ) from e
-            raise ExCalError(f"Could not use the database {self.path}: {e}") from e
+            raise DatabaseError(f"Could not use the database {self.path}: {e}") from e
 
     def _find(self, select: str, row_id: int) -> Optional[Expense]:
         if abs(row_id) > MAX_INTEGER:
