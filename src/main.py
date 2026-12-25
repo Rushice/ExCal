@@ -24,6 +24,7 @@ Examples:
   %(prog)s view -y 2026                          # View a whole year
   %(prog)s view -c Food -s amount -r             # View Food, largest first
   %(prog)s summary -m 3                          # Summary for March
+  %(prog)s edit 5 -a 12.50                       # Correct the amount of expense 5
   %(prog)s delete 5                              # Delete expense 5
   %(prog)s salary -a 4000                        # Set this month's salary
   %(prog)s subscriptions add 98 Others "Gym" 2026-07-05
@@ -53,6 +54,17 @@ Examples:
         "--from-piggybank", action="store_true",
         help="Pay from the piggy bank balance instead of the month's budget",
     )
+
+    # Edit
+    edit_parser = subparsers.add_parser(
+        "edit", help="Edit an expense",
+        description="Edit an expense. Give at least one option; anything left out stays the same.",
+    )
+    edit_parser.add_argument("id", type=int, help="ID to edit")
+    edit_parser.add_argument("-a", "--amount", type=float, help="New amount")
+    edit_parser.add_argument("-c", "--category", type=str, help="New category")
+    edit_parser.add_argument("--description", type=str, help="New description")
+    edit_parser.add_argument("-d", "--date", type=str, help="New date (YYYY-MM-DD)")
 
     # Delete
     delete_parser = subparsers.add_parser("delete", help="Delete an expense")
@@ -148,8 +160,11 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
     interactive mode see changes to the config, and leave the database closed.
     """
     with open_tracker(Config()) as tracker:
-        if tracker.store.created:
-            printing.print_created_database(tracker.store.path)
+        store = tracker.store
+        if store.created:
+            printing.print_created_database(store.path)
+        if store.backup is not None:
+            printing.print_upgraded_database(store.path, store.backup)
         try:
             _run_command(args, parser, tracker)
         except ExCalError as e:
@@ -165,6 +180,10 @@ def _run_command(
             printing.print_added_expense(tracker.add_expense(
                 args.amount, args.category, args.description, args.date,
                 args.from_piggybank,
+            ))
+        case "edit":
+            printing.print_edited_expense(tracker.edit_expense(
+                args.id, args.amount, args.category, args.description, args.date
             ))
         case "delete":
             tracker.delete_expense(args.id)

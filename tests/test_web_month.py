@@ -83,7 +83,8 @@ def test_the_filter_form_shows_what_is_in_use(march, read_page, read_tags):
     assert "Showing Food by amount, reversed" in read_page(address)
     checked = [(tag["name"], tag["value"]) for tag in read_tags(address, "input") if "checked" in tag]
     assert checked == [("category", "Food"), ("reverse", "true")]
-    assert [tag["value"] for tag in read_tags(address, "option") if "selected" in tag] == ["amount"]
+    selected = [tag["value"] for tag in read_tags(address, "option") if "selected" in tag]
+    assert selected == ["amount", "Food", "Food"]  # Then the category in each expense's edit form
 
 
 @pytest.mark.parametrize(

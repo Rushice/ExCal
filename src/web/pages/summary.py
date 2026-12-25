@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import RedirectResponse
 
 from periods import parse_period_key
+from web.pages.salary import salary_form
 from web.rendering import render
 from web.tracker import request_tracker
 
@@ -16,7 +17,7 @@ def show_summary(request: Request, period: str) -> Response:
     with request_tracker() as tracker:
         view = tracker.view_period_summary(period)
     template = "summary_year.html" if view.period.month is None else "summary_month.html"
-    return render(request, template, view=view)
+    return render(request, template, view=view, salary_form=salary_form)
 
 
 @router.get("/summary")

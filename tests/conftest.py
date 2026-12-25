@@ -1,8 +1,10 @@
 import re
+import shutil
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
@@ -11,6 +13,7 @@ import datetime_parser
 import expense_tracker
 import periods
 import reports
+import store
 from category_manager import CategoryManager
 from config import Config
 from expense_tracker import ExpenseTracker
@@ -22,6 +25,18 @@ from subscriptions_manager import SubscriptionsManager
 def database(tmp_path):
     """Where the tests' configs keep the database. Nothing is there yet."""
     return tmp_path / "excal.db"
+
+
+@pytest.fixture
+def version_1_database(database):
+    """
+    Put a database there that ExCal made when its tables were at version 1.
+
+    January 2024 has a salary, deposits, expense 1 and piggy bank purchase 2. February has
+    a salary and expense 3, added by subscription 1. Expense 4 and subscription 2 were deleted.
+    """
+    shutil.copyfile(Path(__file__).with_name("version_1.sqlite"), database)
+    return database
 
 
 @pytest.fixture
@@ -80,6 +95,46 @@ def break_saves(database):
 
 
 @pytest.fixture
+def repair_saves(database):
+    """Undo break_saves."""
+
+    def repair():
+        with closing(sqlite3.connect(database)) as connection:
+            triggers = connection.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+            for (name,) in triggers.fetchall():
+                connection.execute(f"DROP TRIGGER {name}")
+
+    return repair
+
+
+@pytest.fixture
+def busy_database(database, monkeypatch):
+    """In a with block, make another program keep the database busy for longer than ExCal waits."""
+
+    @contextmanager
+    def busy():
+        with monkeypatch.context() as patch, closing(
+            sqlite3.connect(database, isolation_level=None)
+        ) as other:
+            patch.setattr(store, "BUSY_TIMEOUT", 0.05)
+            other.execute("BEGIN IMMEDIATE")
+            yield
+
+    return busy
+
+
+@pytest.fixture
+def rename_category(tmp_path):
+    """Replace a category in the config, without changing what is saved in it."""
+
+    def rename(old, new):
+        path = tmp_path / "config.toml"
+        path.write_text(path.read_text().replace(f"'{old}'", f"'{new}'"))
+
+    return rename
+
+
+@pytest.fixture
 def client(make_tracker, tmp_path, monkeypatch):
     """Sends HTTP requests to the web app, which uses the same config and database as make_tracker."""
     # Only imported by tests that need it, as it is slow
@@ -88,7 +143,12 @@ def client(make_tracker, tmp_path, monkeypatch):
     from web.app import create_app
 
     monkeypatch.setattr(config_module, "app_folder", lambda: tmp_path)
-    return TestClient(create_app(), base_url="http://localhost", follow_redirects=False)
+    return TestClient(
+        create_app(),
+        base_url="http://localhost",
+        headers={"Origin": "http://localhost"},
+        follow_redirects=False,
+    )
 
 
 @pytest.fixture
@@ -102,6 +162,58 @@ def read_page(client):
         return visible_text(response.text)
 
     return read
+
+
+@pytest.fixture
+def submit(client):
+    """
+    Fill in one of a page's forms, found by its id, and send it as htmx would.
+
+    Fields that aren't given are sent as the page has them. None leaves a field out.
+    """
+
+    def send(html, form_id, **typed):
+        method, address, fields = read_form(html, form_id)
+        fields = {name: value for name, value in (fields | typed).items() if value is not None}
+        return client.request(method, address, data=fields, headers={"HX-Request": "true"})
+
+    return send
+
+
+def read_form(html, form_id):
+    """The method and address that a form is sent with, and what its fields hold."""
+    found = []
+    fields = {}
+
+    class Reader(HTMLParser):
+        inside = False
+        select = None
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "form":
+                self.inside = attrs.get("id") == form_id
+                if self.inside:
+                    [method] = {"hx-post", "hx-put", "hx-patch", "hx-delete"} & attrs.keys()
+                    found.append((method.removeprefix("hx-").upper(), attrs[method]))
+            elif tag == "input" and self.inside:
+                is_choice = attrs.get("type") in ("checkbox", "radio")
+                if not is_choice or "checked" in attrs:
+                    fields[attrs["name"]] = attrs.get("value", "")
+            elif tag == "select" and self.inside:
+                self.select = attrs["name"]
+            elif tag == "option" and self.inside:
+                # Without a selected option, a browser sends the first one
+                if "selected" in attrs or self.select not in fields:
+                    fields[self.select] = attrs["value"]
+
+        def handle_endtag(self, tag):
+            if tag == "form":
+                self.inside = False
+
+    Reader().feed(html)
+    [(method, address)] = found
+    return method, address, fields
 
 
 def visible_text(html):
@@ -153,5 +265,5 @@ def fixed_now(monkeypatch):
         def now(cls, tz=None):
             return cls(2024, 3, 15)
 
-    for module in (datetime_parser, expense_tracker, periods, reports):
+    for module in (datetime_parser, expense_tracker, periods, reports, store):
         monkeypatch.setattr(module, "datetime", FixedDatetime)

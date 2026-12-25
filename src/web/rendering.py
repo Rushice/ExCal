@@ -2,16 +2,46 @@
 
 from datetime import datetime
 from pathlib import Path
+from typing import Iterable
 
 from fastapi import Request, Response
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from amount import format_money
+from errors import ConfigError, DatabaseBusyError, DatabaseError, ExCalError, NotFoundError
+
+# The status for each kind of ExCalError. The closest class in this list is used
+ERROR_STATUSES = {
+    ExCalError: 400,
+    NotFoundError: 404,
+    ConfigError: 500,
+    DatabaseError: 500,
+    DatabaseBusyError: 503,
+}
+REFUSED_CHANGE = 422  # Used instead of 400 when something was to be changed
 
 
 def render(request: Request, template: str, status: int = 200, **context: object) -> Response:
     return _templates.TemplateResponse(request, template, context, status_code=status)
+
+
+def render_error(
+    request: Request, status: int, messages: Iterable[str], warnings: Iterable[str] = ()
+) -> Response:
+    """Show errors on a page of their own or, if a form was sent, beside it."""
+    if "HX-Request" not in request.headers:
+        return render(request, "error.html", status, messages=messages, warnings=warnings)
+    response = render(request, "_errors.html", status, messages=messages, warnings=warnings)
+    # The rest of the form is left alone, with what was typed
+    response.headers["HX-Retarget"] = "find .messages"
+    response.headers["HX-Reswap"] = "innerHTML"
+    return response
+
+
+def error_status(request: Request, error: ExCalError) -> int:
+    status = next(ERROR_STATUSES[kind] for kind in type(error).__mro__ if kind in ERROR_STATUSES)
+    return REFUSED_CHANGE if status == 400 and request.method != "GET" else status
 
 
 def _month_name(month: str) -> str:

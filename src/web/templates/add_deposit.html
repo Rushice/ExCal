@@ -1,0 +1,17 @@
+{# On success this form is replaced by a new one, and if refused by itself with what was typed #}
+{% set address = "/months/" ~ month ~ "/deposits" %}
+{# The method and action still save it, with a plainer reply, if htmx didn't load #}
+<form id="add-deposit" class="card" method="post" action="{{ address }}" hx-post="{{ address }}"
+      hx-swap="outerHTML">
+  <input type="hidden" name="token" value="{{ form.token }}" autocomplete="off">
+  <div class="fields">
+    <label class="wide">Deposit in {{ month | month_name }}
+      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+    </label>
+  </div>
+  <div class="choices">
+    <label><input type="checkbox" name="take_out" value="true" autocomplete="off" {%- if form.take_out %} checked{% endif %}> Take this back out, to undo a mistaken deposit</label>
+  </div>
+  <button>Save</button>
+  <div class="messages">{% include "_messages.html" %}</div>
+</form>

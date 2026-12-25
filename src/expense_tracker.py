@@ -1,5 +1,6 @@
 import math
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime
 from typing import Dict, Iterator, List, Optional, Set
 
@@ -7,7 +8,7 @@ from amount import format_money, validate_amount
 from category_manager import CategoryManager, match_name
 from config import Config
 from datetime_parser import parse_datetime
-from errors import ExCalError, warnings_kept
+from errors import ExCalError, NotFoundError, warnings_kept
 from expense import Expense
 from periods import (
     month_key,
@@ -101,6 +102,7 @@ class ExpenseTracker:
         description: str,
         date: Optional[str] = None,
         from_piggy_bank: bool = False,
+        form_token: Optional[str] = None,
     ) -> Expense:
         day = datetime.now() if date is None else parse_datetime(date)
         expense = Expense(
@@ -110,7 +112,7 @@ class ExpenseTracker:
             date=day.strftime("%Y-%m-%d"),
             from_piggy_bank=from_piggy_bank,
         )
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             if from_piggy_bank:
                 self.piggy_bank.check_purchase(expense)
             self._ensure_saved(day)
@@ -118,13 +120,52 @@ class ExpenseTracker:
             self.piggy_bank.record(expense)
         return expense
 
+    def edit_expense(
+        self,
+        expense_id: int,
+        amount: Optional[float] = None,
+        category: Optional[str] = None,
+        description: Optional[str] = None,
+        date: Optional[str] = None,
+    ) -> Expense:
+        """
+        Change the given details of an expense, which keeps its ID, and return it as it is now.
+
+        A category that is the same as before isn't checked, as it may have left the config.
+        """
+        if amount is None and category is None and description is None and date is None:
+            raise ExCalError(
+                "Nothing to change. Give a new amount, category, description or date"
+            )
+        with self.store.write_transaction():
+            old = self._find_expense(expense_id)
+            new = replace(old)
+            if amount is not None:
+                new.amount = validate_amount(amount)
+            if category is not None and category != old.category:
+                new.category = self.category_manager.match_category_name(category)
+            if description is not None:
+                new.description = description
+            if date is not None:
+                new.date = parse_datetime(date).strftime("%Y-%m-%d")
+
+            day = datetime.strptime(new.date, "%Y-%m-%d")
+            self._ensure_saved(day)
+            self.store.update_expense(month_key(day), new)
+            self.piggy_bank.change_purchase(old, new)
+        return new
+
     def delete_expense(self, expense_id: int) -> None:
         with self.store.write_transaction():
-            expense = self.store.find_expense(expense_id)
-            if expense is None:
-                raise ExCalError(f"No expense with ID {expense_id}")
+            expense = self._find_expense(expense_id)
             self.store.delete_expense(expense_id)
             self.piggy_bank.unrecord(expense)
+
+    def _find_expense(self, expense_id: int) -> Expense:
+        expense = self.store.find_expense(expense_id)
+        if expense is None:
+            raise NotFoundError(f"No expense with ID {expense_id}")
+        return expense
 
     def view_all_expenses(
         self,
@@ -234,7 +275,11 @@ class ExpenseTracker:
         return MonthSalary(month_key(target), self.get_salary(target))
 
     def deposit(
-        self, amount: float, year: Optional[str] = None, month: Optional[str] = None
+        self,
+        amount: float,
+        year: Optional[str] = None,
+        month: Optional[str] = None,
+        form_token: Optional[str] = None,
     ) -> Deposit:
         """
         Add to the month's deposits and the balance. A negative amount takes a
@@ -246,7 +291,7 @@ class ExpenseTracker:
         target = parse_month_start(year, month)
         key = month_key(target)
 
-        with self.store.write_transaction():
+        with self.store.write_transaction(form_token):
             old_total = self.store.get_deposits(key)
             new_total = round(old_total + amount, 2)
             if new_total < 0:
@@ -274,11 +319,24 @@ class ExpenseTracker:
             self.piggy_bank.adjust(amount - old_total)
         return AmountChange(old_total, amount, key)
 
-    def view_piggy_bank(self) -> PiggyBankView:
-        """Return the balance and the current month's deposits, as they are at one moment."""
-        month = parse_month_key(None)
+    def view_piggy_bank(self, month: Optional[str] = None) -> PiggyBankView:
+        """
+        Return the balance and a month's deposits, as they are at one moment.
+
+        The month is given as YYYY-MM, and is the current one by default.
+        """
+        target = parse_month_key(month)
         with self.store.read_transaction():
-            return PiggyBankView(month_key(month), self.piggy_bank.balance, self.get_deposits(month))
+            balance = self.piggy_bank.balance
+            deposited = self.get_deposits(target)
+        previous, following = shift_month(target, -1), shift_month(target, 1)
+        return PiggyBankView(
+            month=month_key(target),
+            previous=previous and month_key(previous),
+            next=following and month_key(following),
+            balance=balance,
+            deposited=deposited,
+        )
 
     def view_summary(self, year: Optional[str] = None, month: Optional[str] = None) -> Summary:
         with self.store.read_transaction():

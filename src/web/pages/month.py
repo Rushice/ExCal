@@ -1,30 +1,28 @@
-from typing import Annotated, List, Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
-from expense_tracker import SORT_KEYS
 from periods import month_key, parse_month_key
+from web.pages.salary import salary_form
+from web.pages.expenses import NewExpense
 from web.rendering import render
+from web.shown_month import ListOptions, month_context
 from web.tracker import request_tracker
 
 router = APIRouter()
 
-Categories = Annotated[List[str], Query(alias="category")]
+Options = Annotated[ListOptions, Query()]
 
 
 @router.get("/")
-def show_current_month(
-    request: Request, categories: Categories = [], sort: str = "", reverse: bool = False
-) -> Response:
-    return _show_month(request, None, categories, sort, reverse)
+def show_current_month(request: Request, options: Options) -> Response:
+    return _show_month(request, None, options)
 
 
 @router.get("/month/{month}")
-def show_month(
-    request: Request, month: str, categories: Categories = [], sort: str = "", reverse: bool = False
-) -> Response:
-    return _show_month(request, month, categories, sort, reverse)
+def show_month(request: Request, month: str, options: Options) -> Response:
+    return _show_month(request, month, options)
 
 
 @router.get("/month")
@@ -33,11 +31,14 @@ def jump_to_month(month: str = "") -> Response:
     return RedirectResponse(f"/month/{month_key(parse_month_key(month))}", status_code=303)
 
 
-def _show_month(
-    request: Request, month: Optional[str], categories: List[str], sort: str, reverse: bool
-) -> Response:
+def _show_month(request: Request, month: Optional[str], options: ListOptions) -> Response:
     with request_tracker() as tracker:
-        view = tracker.view_month(month, categories, sort or None, reverse)
+        context = month_context(tracker, month, options)
     return render(
-        request, "month.html", view=view, sort=sort, reverse=reverse, sort_choices=list(SORT_KEYS)
+        request,
+        "month.html",
+        form=NewExpense(),
+        is_new_form=True,
+        salary_form=salary_form,
+        **context,
     )

@@ -14,6 +14,14 @@ class ExCalError(ValueError):
         self.warnings: List[str] = []
 
 
+class NotFoundError(ExCalError):
+    """There is nothing with the given ID, perhaps because it was deleted elsewhere."""
+
+
+class AlreadySavedError(ExCalError):
+    """The form was sent before and saved then, so nothing was changed this time."""
+
+
 class ConfigError(ExCalError):
     """The config can't be used."""
 
