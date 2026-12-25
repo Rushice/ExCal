@@ -13,6 +13,9 @@ wheels/
 # DataFiles
 expense-data/
 
+# Settings for this machine only
+/config.local.toml
+
 # Editor
 .vscode
 

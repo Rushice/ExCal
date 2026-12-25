@@ -8,6 +8,7 @@ from category import CONFIGURABLE_BRACKETS, BudgetBracket, Category
 from errors import ExCalError
 
 CONFIG_NAME = "config.toml"
+LOCAL_CONFIG_NAME = "config.local.toml"  # Used instead of config.toml, never merged with it
 
 # Percentages of salary. Savings gets whatever the other goals leave.
 DEFAULT_GOALS: Dict[BudgetBracket, float] = {BudgetBracket.NEEDS: 50, BudgetBracket.WANTS: 30}
@@ -21,13 +22,18 @@ def app_folder() -> Path:
 
 
 def find_config() -> Path:
-    """Look for the config next to the app, then in the current folder."""
-    candidates = [app_folder() / CONFIG_NAME, Path.cwd() / CONFIG_NAME]
-    for path in candidates:
-        if path.is_file():
-            return path
-    folders = " or ".join(dict.fromkeys(str(path.parent) for path in candidates))
-    raise ExCalError(f"No {CONFIG_NAME} found in {folders}")
+    """Look for the config next to the app, then in the current folder.
+
+    In each folder, a local config is used instead of the shared one.
+    """
+    folders = [app_folder(), Path.cwd()]
+    for folder in folders:
+        for name in (LOCAL_CONFIG_NAME, CONFIG_NAME):
+            path = folder / name
+            if path.is_file():
+                return path
+    searched = " or ".join(dict.fromkeys(str(folder) for folder in folders))
+    raise ExCalError(f"No {CONFIG_NAME} found in {searched}")
 
 
 class Config:
