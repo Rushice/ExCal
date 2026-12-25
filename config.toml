@@ -1,4 +1,4 @@
-dataFolder = "expense-data"
+database = "excal.db"
 
 [categories]
 needs = ["Food", "Transport", "Bills", "Healthcare", "Education"]

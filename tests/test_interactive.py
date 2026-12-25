@@ -1,4 +1,4 @@
-import json
+import re
 
 import pytest
 
@@ -10,7 +10,7 @@ import main
 def repl(tmp_path, monkeypatch, capsys):
     """Type lines into interactive mode and return what it printed to stdout and stderr."""
     (tmp_path / "config.toml").write_text(
-        "dataFolder = 'data'\n[categories]\nneeds = ['Food']\nwants = ['Fun']\n"
+        "database = 'excal.db'\n[categories]\nneeds = ['Food']\nwants = ['Fun']\n"
     )
     monkeypatch.setattr(config, "app_folder", lambda: tmp_path)
 
@@ -34,19 +34,24 @@ def repl(tmp_path, monkeypatch, capsys):
     return run
 
 
-def test_commands_share_data(repl, tmp_path):
+def saved_descriptions(repl):
+    """The descriptions a separate run lists for January 2024, in the order they were added."""
+    out = repl(argv=["view", "-y", "2024", "-m", "1"]).out
+    return re.findall(r"^\d+ .*\$\S+ +(.+)$", out, re.MULTILINE)
+
+
+def test_commands_share_data(repl):
     out, err = repl(
         'add 12.50 Food "Mom\'s lunch" -d 2024-01-02',
         "add 5 Fun Game -d 2024-01-03",
-        "delete 1 -y 2024 -m 1",
+        "delete 2",
         "view -y 2024 -m 1",
         "exit",
     )
     assert "Mom's lunch" in out
     assert "Total Expenses: $12.50" in out
     assert err == ""
-    saved = json.loads((tmp_path / "data" / "2024-01").read_text())
-    assert [e["description"] for e in saved["expenses"]] == ["Mom's lunch"]
+    assert saved_descriptions(repl) == ["Mom's lunch"]
 
 
 @pytest.mark.parametrize(
@@ -75,17 +80,25 @@ def test_new_subscription_reaches_a_month_already_viewed(repl):
     assert out.index("No expenses recorded yet.") < out.index("Total Expenses: $15.00")
 
 
-def test_changes_from_another_window_are_kept(repl, tmp_path):
-    path = tmp_path / "data" / "2024-01"
-
+def test_changes_from_another_window_are_kept(repl):
     def add_elsewhere():
-        data = json.loads(path.read_text())
-        data["expenses"].append({**data["expenses"][0], "description": "elsewhere"})
-        path.write_text(json.dumps(data))
+        main.main(["add", "1", "Food", "elsewhere", "-d", "2024-01-02"])
 
     repl("add 1 Food a -d 2024-01-02", add_elsewhere, "add 1 Food b -d 2024-01-03")
-    saved = json.loads(path.read_text())
-    assert [e["description"] for e in saved["expenses"]] == ["a", "elsewhere", "b"]
+    assert saved_descriptions(repl) == ["a", "elsewhere", "b"]
+
+
+def test_a_storage_error_does_not_end_the_session(repl, break_saves, database):
+    out, err = repl("view", break_saves, "add 5 Food x", "categories")
+    assert f"Error: Could not use the database {database}: disk full" in err
+    assert "- Food (needs)" in out
+
+
+def test_an_unusable_database_does_not_end_the_session(repl, database):
+    database.write_text("not a database" * 100)
+    out, err = repl("view", database.unlink, "add 5 Food lunch", "view")
+    assert f"Error: Could not use the database {database}: file is not a database" in err
+    assert "lunch" in out
 
 
 @pytest.mark.parametrize("last", ["exit", "quit", " exit ", EOFError])
@@ -114,7 +127,7 @@ def test_help(repl, line, expected):
 
 def test_broken_config_is_reported_before_the_prompt(repl, tmp_path):
     (tmp_path / "config.toml").write_text("")
-    with pytest.raises(ValueError, match="dataFolder must be set"):
+    with pytest.raises(ValueError, match="database must be set"):
         repl("exit")
 
 

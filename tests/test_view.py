@@ -45,7 +45,7 @@ def names(result):
 
 
 def test_category_filter_keeps_ids_and_totals_only_matches(view):
-    assert view("2024", "1", categories=["food"]) == ([(1, "Jan-a")], 20)
+    assert view("2024", "1", categories=["food"]) == ([(3, "Jan-a")], 20)
     assert names(view("2024", categories=["Food", "Bills"])) == ["jan-b", "Jan-a", "mar", "jun"]
 
 
@@ -61,7 +61,7 @@ def test_category_removed_from_the_config_can_still_be_found(view, tracker):
 
 def test_date_range_spans_years_and_includes_both_ends(view):
     result = view(from_date="2023-11-20", to_date="2024-01-10")
-    assert result == ([(0, "nov"), (1, "Jan-a")], 50)
+    assert result == ([(1, "nov"), (3, "Jan-a")], 50)
 
 
 def test_open_date_range_includes_saved_future_months(view):
@@ -70,7 +70,7 @@ def test_open_date_range_includes_saved_future_months(view):
 
 def test_date_range_skips_subscriptions_in_unsaved_months(view, tracker):
     tracker.subscriptions_manager.add_subscription(1, "Bills", "Gym", "2024-02-05")
-    # February, April and May have no file, and March was saved before the subscription
+    # February, April and May are not saved, and March was saved before the subscription
     assert names(view(from_date="2024-02-01", to_date="2024-05-31")) == ["mar"]
 
 
@@ -105,8 +105,8 @@ def test_sorting(view, sort, reverse, expected):
 
 def test_sorting_does_not_change_what_delete_removes(view, tracker):
     [(first_id, first), _] = view("2024", "1", sort="amount", reverse=True)[0]
-    assert (first_id, first) == (1, "Jan-a")
-    tracker.delete_expense(first_id, "2024", "1")
+    assert (first_id, first) == (3, "Jan-a")
+    tracker.delete_expense(first_id)
     assert names(view("2024", "1")) == ["jan-b"]
 
 
@@ -134,8 +134,9 @@ def test_date_range_warns_about_missing_months(view, tracker, capsys, from_date,
         assert f"No saved data for {text}" in warning
 
 
-def test_missing_months_split_at_today(view, tracker, data_dir, capsys):
-    (data_dir / "2024-03").unlink()
+def test_missing_months_split_at_today(tracker, capsys):
+    tracker.add_expense(20, "Food", "jan", "2024-01-10")
+    tracker.add_expense(7, "Bills", "jun", "2024-06-01")
     print_expense_list(tracker.view_all_expenses(from_date="2024-02-01", to_date="2024-04-30"))
     out = capsys.readouterr().out
     assert "No saved data for 2024-02 to 2024-03. Skipped" in out
@@ -166,12 +167,6 @@ def test_single_month_reports_warn_when_the_month_is_not_saved(view, show_report
         assert "Total Expenses" not in out
         show("2024", "3")
         assert "Warning" not in capsys.readouterr().out
-
-
-def test_other_files_in_the_data_folder_are_ignored(view, data_dir):
-    for name in ("2024-13", "2024-7", "2025-01.bak", "notes"):
-        (data_dir / name).write_text("not a month file")
-    assert names(view(from_date="2024-01-15")) == ["jan-b", "mar", "jun"]
 
 
 def test_range_starting_in_a_saved_future_month(view):

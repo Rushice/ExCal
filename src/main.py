@@ -9,6 +9,7 @@ from config import Config
 from errors import ExCalError
 from expense_tracker import SORT_KEYS, ExpenseTracker
 from interactive_mode import interactive_mode
+from store import Store
 from subscriptions_manager import SubscriptionsManager
 
 
@@ -25,7 +26,7 @@ Examples:
   %(prog)s view -y 2026                          # View a whole year
   %(prog)s view -c Food -s amount -r             # View Food, largest first
   %(prog)s summary -m 3                          # Summary for March
-  %(prog)s delete 5                              # Delete this month's expense 5
+  %(prog)s delete 5                              # Delete expense 5
   %(prog)s salary -a 4000                        # Set this month's salary
   %(prog)s subscriptions add 98 Others "Gym" 2026-07-05
   %(prog)s piggybank deposit 500                 # Deposit into the piggy bank
@@ -58,8 +59,6 @@ Examples:
     # Delete
     delete_parser = subparsers.add_parser("delete", help="Delete an expense")
     delete_parser.add_argument("id", type=int, help="ID to delete")
-    delete_parser.add_argument("-y", "--year", type=str, help="YYYY for year (needs -m), default: current year")
-    delete_parser.add_argument("-m", "--month", type=str, help="MM for month, default: current month")
 
     # View (Show expenses)
     view_parser = subparsers.add_parser("view", help="View, filter and sort expenses")
@@ -147,19 +146,22 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
     """
     Run one parsed command and print its result.
 
-    Everything is loaded from disk each time, so that commands in interactive mode
-    see changes made by earlier commands, by another window, or to the config.
+    The config is loaded and the database opened each time, so that commands in
+    interactive mode see changes to the config, and leave the database closed.
     """
     config = Config()
-    category_manager = CategoryManager(config)
-    subscription_manager = SubscriptionsManager(config, category_manager)
-    tracker = ExpenseTracker(config, subscription_manager, category_manager)
+    with Store(config.database) as store:
+        if store.created:
+            printing.print_created_database(store.path)
+        category_manager = CategoryManager(config)
+        subscription_manager = SubscriptionsManager(store, category_manager)
+        tracker = ExpenseTracker(config, store, subscription_manager, category_manager)
 
-    try:
-        _run_command(args, parser, tracker)
-    except ExCalError as e:
-        printing.print_warnings(e.warnings)
-        raise
+        try:
+            _run_command(args, parser, tracker)
+        except ExCalError as e:
+            printing.print_warnings(e.warnings)
+            raise
 
 
 def _run_command(
@@ -172,7 +174,7 @@ def _run_command(
                 args.from_piggybank,
             ))
         case "delete":
-            tracker.delete_expense(args.id, args.year, args.month)
+            tracker.delete_expense(args.id)
             printing.print_deleted_expense()
         case "view":
             printing.print_expense_list(tracker.view_all_expenses(

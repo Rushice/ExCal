@@ -8,6 +8,7 @@ from category import CONFIGURABLE_BRACKETS, BudgetBracket, Category
 from errors import ExCalError
 
 CONFIG_NAME = "config.toml"
+LOCAL_CONFIG_NAME = "config.local.toml"  # Used instead of config.toml, never merged with it
 
 # Percentages of salary. Savings gets whatever the other goals leave.
 DEFAULT_GOALS: Dict[BudgetBracket, float] = {BudgetBracket.NEEDS: 50, BudgetBracket.WANTS: 30}
@@ -21,13 +22,18 @@ def app_folder() -> Path:
 
 
 def find_config() -> Path:
-    """Look for the config next to the app, then in the current folder."""
-    candidates = [app_folder() / CONFIG_NAME, Path.cwd() / CONFIG_NAME]
-    for path in candidates:
-        if path.is_file():
-            return path
-    folders = " or ".join(dict.fromkeys(str(path.parent) for path in candidates))
-    raise ExCalError(f"No {CONFIG_NAME} found in {folders}")
+    """Look for the config next to the app, then in the current folder.
+
+    In each folder, a local config is used instead of the shared one.
+    """
+    folders = [app_folder(), Path.cwd()]
+    for folder in folders:
+        for name in (LOCAL_CONFIG_NAME, CONFIG_NAME):
+            path = folder / name
+            if path.is_file():
+                return path
+    searched = " or ".join(dict.fromkeys(str(folder) for folder in folders))
+    raise ExCalError(f"No {CONFIG_NAME} found in {searched}")
 
 
 class Config:
@@ -35,7 +41,7 @@ class Config:
 
     def __init__(self, config_path: Optional[str] = None):
         self.config_path = Path(config_path) if config_path else find_config()
-        self._data_folder: str = ""
+        self._database: Path = Path()
         self._categories: List[Category] = []
         self._goals: Dict[BudgetBracket, float] = {}
         self._load_config()
@@ -52,25 +58,18 @@ class Config:
         except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
             raise ExCalError(f"Invalid TOML in {self.config_path}: {e}") from e
 
-        data_folder = self._parse_data_folder(config_data)
+        database = self._parse_database(config_data)
         categories = self._parse_categories(config_data)
         goals = self._parse_goals(config_data)
 
-        if not data_folder.exists():
-            print(f"Creating data folder {data_folder}")
-        try:
-            data_folder.mkdir(parents=True, exist_ok=True)
-        except OSError as e:
-            raise ExCalError(f"Could not create data folder {data_folder}: {e}") from e
-
-        self._data_folder = str(data_folder)
+        self._database = database
         self._categories = categories
         self._goals = goals
 
-    def _parse_data_folder(self, config_data: dict) -> Path:
-        value = config_data.get("dataFolder")
+    def _parse_database(self, config_data: dict) -> Path:
+        value = config_data.get("database")
         if not isinstance(value, str) or not value.strip():
-            raise ExCalError(f"dataFolder must be set to a folder path in {self.config_path}")
+            raise ExCalError(f"database must be set to a file path in {self.config_path}")
         # A relative path is relative to the config file, not the current folder
         return self.config_path.resolve().parent / value
 
@@ -129,8 +128,8 @@ class Config:
         return goals
 
     @property
-    def data_folder(self) -> str:
-        return self._data_folder
+    def database(self) -> Path:
+        return self._database
 
     @property
     def categories(self) -> List[Category]:
@@ -142,4 +141,4 @@ class Config:
         return self._goals.copy()
 
     def __repr__(self):
-        return f"Config(data_folder='{self.data_folder}', categories={self.categories})"
+        return f"Config(database='{self.database}', categories={self.categories})"

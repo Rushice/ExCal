@@ -12,7 +12,7 @@
 - Set spending goals for needs and wants, with the rest going to savings
 - Track subscriptions, which are added to each new month from their start date
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
-- Data persistence using JSON
+- All your data in one SQLite database file
 - Interactive mode for running several commands in a row
 
 ## Installation
@@ -65,8 +65,7 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal view -c Food -c Travel` | View only some categories |
 | `excal view --from 2026-01-15 --to 2026-03-31` | View a date range (leave out `--to` for everything since) |
 | `excal view -s amount -r` | Sort by amount, largest first |
-| `excal delete 5` | Delete expense 5 from this month |
-| `excal delete 5 -y 2026 -m 3` | Delete expense 5 from another month |
+| `excal delete 5` | Delete expense 5, whatever month it is in |
 | `excal salary` | View this month's salary |
 | `excal salary -a 4000` | Set this month's salary |
 | `excal summary` | Compare this month's expenses with your salary and goals, by budget bracket and category |
@@ -74,8 +73,8 @@ The examples below use `excal`. Replace it with your binary's name, or with `./r
 | `excal categories` | List your categories |
 | `excal subscriptions` | List your subscriptions |
 | `excal subscriptions add 98 Others "Gym" 2026-07-05` | Add a subscription with its start date |
-| `excal subscriptions update 0 105 Others "Gym" 2026-07-05` | Replace the details of subscription 0 |
-| `excal subscriptions delete 0` | Delete subscription 0 |
+| `excal subscriptions update 1 105 Others "Gym" 2026-07-05` | Replace the details of subscription 1 |
+| `excal subscriptions delete 1` | Delete subscription 1 |
 | `excal piggybank deposit 500` | Deposit into the piggy bank this month |
 | `excal piggybank deposit -100 -m 3` | Take a mistaken deposit back out of March |
 | `excal piggybank deposits set 400 -m 3` | Overwrite March's deposits |
@@ -95,9 +94,9 @@ In the summary breakdown, your remaining budget counts as savings. The compariso
 
 Piggy bank deposits come out of your salary first, so your goals and percentages are based on your salary minus deposits, and the remaining budget is your salary minus deposits and expenses. If deposits use up the whole salary, only each share of your expenses is shown. Piggy bank purchases are left out of Total Expenses and the breakdown; purchases are left out of the month's budget because earlier deposits already paid for them. After the breakdown, a Piggy bank section shows what you deposited and spent from the piggy bank in the period, and the current balance. It is left out if the period has neither and the balance is $0.00.
 
-Expense IDs restart every month, so use the ID together with its month when deleting.
+Every expense and subscription has its own permanent ID, shown by `view` and `subscriptions`. An ID stays the same when others are deleted and is never used again, so `delete` needs only the ID, not the month.
 
-A month takes its subscriptions from your current list when you first add or delete an expense or set a salary in it. After that, changes to your subscriptions no longer affect that month.
+A month takes its subscriptions from your current list when you first add an expense, set a salary or change deposits in it. After that, changes to your subscriptions no longer affect that month.
 
 ### Piggy bank
 
@@ -110,7 +109,7 @@ The piggy bank holds money you set aside for a big future purchase, such as a tr
 - `excal piggybank` shows the balance, which is $0.00 until you deposit or set it.
 - `excal piggybank set 2000` overwrites the balance, for money you set aside before using ExCal or to correct it. It shows the old and new balance.
 
-The balance is stored in `piggybank.json` in your data folder. It is kept on its own rather than added up from your deposits, so editing a month file by hand doesn't change it; use `piggybank set` to correct it.
+The balance is kept on its own rather than added up from your deposits; use `piggybank set` to correct it. A deposit or piggy bank purchase and its change to the balance are saved together or not at all.
 
 ### Interactive mode
 
@@ -129,10 +128,10 @@ excal> exit
 
 ## Configuration
 
-`config.toml` sets your data folder and categories:
+`config.toml` sets your database file and categories:
 
 ```toml
-dataFolder = "expense-data"
+database = "excal.db"
 
 [categories]
 needs = ["Food", "Transport", "Bills", "Healthcare", "Education"]
@@ -145,17 +144,31 @@ needs = 50
 wants = 30
 ```
 
-- `dataFolder` is relative to the folder containing `config.toml`, unless you give a full path.
+- `database` is the file that holds all your data. It is required, and relative to the folder containing `config.toml` unless you give a full path.
 - Categories are grouped into `needs`, `wants` and `savings`. Other group names are not accepted.
 - Each category needs a name and can only be listed once, across all groups. Case is ignored, so `Food` and `food` count as the same category.
 - `goals` are optional and default to 50% for needs and 30% for wants. Savings always gets the rest, so it can't be set directly.
 - ExCal looks for `config.toml` next to the binary (or in the project folder when running from source), then in the current folder.
 
-If something in `config.toml` is wrong, ExCal stops with an error saying what to fix, and your data is not touched:
+To give one machine its own settings, copy `config.toml` to `config.local.toml` in the same folder and edit the copy. In each folder it checks, ExCal uses `config.local.toml` instead of `config.toml` if it exists. The two are never merged, so `config.local.toml` needs every setting you want, and a relative `database` in it is relative to its own folder. Git ignores `config.local.toml`, so your changes to it don't get in the way of `git pull`.
+
+If something in the config file is wrong, ExCal stops with an error saying what to fix, and your data is not touched:
 
 ```
 Error: Category 'food' is listed more than once in /path/to/config.toml
 ```
+
+## Your data
+
+Expenses, salaries, deposits, subscriptions and the piggy bank balance are all kept in the SQLite database set by `database`. If the file doesn't exist, ExCal creates it, with its folder, and prints `Creating database` with its path. If you see that message when you already have data, check the path in your config.
+
+Several programs can use the database at once, such as two ExCal windows. Each sees what the others have saved, and a view or summary never mixes data from before and after a save. If another program is saving, ExCal waits up to 5 seconds, then shows an error saying that the database is busy and nothing was saved.
+
+ExCal refuses a file that isn't a SQLite database, a database that belongs to another program, and one from a newer version of ExCal. It shows an error naming the file and leaves it unchanged.
+
+While ExCal is running, SQLite may keep extra files beside the database, ending in `-wal` and `-shm`. They are part of your data, so copy the database only when ExCal isn't running. If a save fails, ExCal shows an error and your data stays as it was.
+
+Older versions kept your data in JSON files in the folder set by `dataFolder`. ExCal no longer reads them, so existing data has to be entered again. It never changes or deletes them, so you can keep them to copy from and delete them yourself.
 
 ## Development
 

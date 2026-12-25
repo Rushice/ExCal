@@ -1,5 +1,4 @@
 import re
-from datetime import datetime
 
 import pytest
 
@@ -14,7 +13,7 @@ def rows(output):
     return re.findall(r"^(\d+) .* (\S+)$", output, re.MULTILINE)
 
 
-def test_year_view_covers_every_month_with_per_month_ids(tracker, capsys):
+def test_year_view_covers_every_month_with_their_ids(tracker, capsys):
     tracker.add_expense(10, "Food", "jan", "2023-01-02")
     tracker.add_expense(20, "Food", "dec1", "2023-12-02")
     tracker.add_expense(30, "Food", "dec2", "2023-12-03")
@@ -23,7 +22,7 @@ def test_year_view_covers_every_month_with_per_month_ids(tracker, capsys):
 
     print_expense_list(tracker.view_all_expenses("2023"))
     out = capsys.readouterr().out
-    assert rows(out) == [("0", "jan"), ("0", "dec1"), ("1", "dec2")]
+    assert rows(out) == [("1", "jan"), ("2", "dec1"), ("3", "dec2")]
     assert "Total Expenses: $60.00" in out
 
 
@@ -33,9 +32,9 @@ def test_view_without_options_shows_the_current_month(tracker, capsys):
     capsys.readouterr()
 
     print_expense_list(tracker.view_all_expenses())
-    assert rows(capsys.readouterr().out) == [("0", "mar")]
+    assert rows(capsys.readouterr().out) == [("2", "mar")]
     print_expense_list(tracker.view_all_expenses(month="1"))
-    assert rows(capsys.readouterr().out) == [("0", "jan")]
+    assert rows(capsys.readouterr().out) == [("1", "jan")]
 
 
 def test_year_summary_adds_up_salaries_and_expenses(tracker, capsys):
@@ -52,7 +51,7 @@ def test_year_summary_adds_up_salaries_and_expenses(tracker, capsys):
     assert "Remaining Budget: $2,500.00" in out
 
 
-def test_year_skips_months_without_a_file(tracker, capsys):
+def test_year_skips_unsaved_months(tracker, capsys):
     tracker.subscriptions_manager.add_subscription(10, "Bills", "Gym", "2023-07-05")
     tracker.add_expense(5, "Food", "lunch", "2024-02-01")
     capsys.readouterr()
@@ -65,13 +64,6 @@ def test_year_skips_months_without_a_file(tracker, capsys):
     assert "Total Expenses: $30.00" in capsys.readouterr().out  # June's Gym and expense too
 
 
-def test_delete_with_a_year_needs_a_month(tracker):
-    tracker.add_expense(10, "Food", "kept", "2023-03-02")
-    with pytest.raises(ExCalError, match="-m"):
-        tracker.delete_expense(0, "2023")
-    assert len(tracker.get_expenses(datetime(2023, 3, 1))) == 1
-
-
 @pytest.mark.parametrize("year, month", [("2023", "13"), ("2023", "0"), ("2023", "x"), ("x", "1"), ("23", "1")])
 def test_invalid_year_or_month(tracker, year, month):
     for call in (
@@ -79,15 +71,15 @@ def test_invalid_year_or_month(tracker, year, month):
         tracker.view_summary,
         tracker.view_salary,
         lambda y, m: tracker.set_salary(5, y, m),
-        lambda y, m: tracker.delete_expense(0, y, m),
     ):
         with pytest.raises(ExCalError, match="Invalid (year|month)"):
             call(year, month)
 
 
-def test_add_rejects_unknown_category_and_bad_date(tracker, data_dir):
+def test_add_rejects_unknown_category_and_bad_date(tracker, month_is_saved):
     with pytest.raises(ExCalError, match="Category Nope"):
         tracker.add_expense(5, "Nope", "x")
     with pytest.raises(ExCalError, match="Invalid date"):
         tracker.add_expense(5, "Food", "x", "2023-13-01")
-    assert list(data_dir.iterdir()) == []
+    assert not month_is_saved()
+    assert not any(month_is_saved("2023", str(month)) for month in range(1, 13))
