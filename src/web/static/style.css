@@ -97,6 +97,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .bars {
   position: sticky;
   bottom: 0;
+  z-index: 1;  /* Above the choices that look like buttons, which are positioned too */
   order: 1;
   padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
@@ -153,6 +154,16 @@ button:disabled { opacity: 0.55; cursor: default; }
 .tag { display: inline-block; padding: 0 0.5rem; border: 1px solid var(--accent); border-radius: 1rem; color: var(--accent); font-size: 0.8rem; }
 
 .links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* ── changing something in a list ── */
+
+.change { grid-column: 1 / -1; }
+.change summary { padding: 0.6rem 0; color: var(--accent); cursor: pointer; }
+.change form { margin-bottom: 0.8rem; }
+.change form > button, .filter > form > button { width: 100%; }
+.delete { border-color: var(--line); background: var(--surface); color: var(--text); }
+.change .messages:not(:empty) { margin-top: 0.8rem; }
+#subscription-list { scroll-margin-top: 5rem; }
 
 /* ── the summary's breakdown ── */
 

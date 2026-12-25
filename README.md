@@ -14,7 +14,7 @@
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - All your data in one SQLite database file
 - Interactive mode for running several commands in a row
-- An optional web app for viewing your months, summaries, subscriptions and piggy bank, and adding expenses, in a browser
+- An optional web app for viewing your months, summaries, subscriptions and piggy bank, adding expenses and changing subscriptions, in a browser
 
 ## Installation
 
@@ -134,7 +134,7 @@ excal> exit
 
 ### Web app
 
-The web app shows your months, summaries, subscriptions and piggy bank in a browser, from the same database as the command line. You can add expenses in it too. Use the commands above for any other change. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
+The web app shows your months, summaries, subscriptions and piggy bank in a browser, from the same database as the command line. You can add expenses, and add, edit and delete subscriptions, in it too. Use the commands above for any other change. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
 
 ```bash
 uv sync --extra web
@@ -149,7 +149,7 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 - **Filter and sort** does what `view -c`, `-s` and `-r` do. The choices are kept in the address, so you can bookmark them.
 - A month that isn't saved shows the subscriptions that will be added to it. Looking at a month never saves it.
 - **Summary** shows what `excal summary` does, for a month or a whole year. Each month's page links to its summary, and a month's summary links to its year. Looking at a summary never saves a month either.
-- **Subscriptions** lists every subscription with its start date, as `subscriptions` does.
+- **Subscriptions** lists every subscription with its start date, as `subscriptions` does. Open **Add a subscription** to add one, or **Edit or delete** under one to change it. Months already saved don't change. If a subscription's category is no longer in your config, choose another one to save changes to it.
 - **Piggy bank** shows the balance, as `piggybank` does, and what you have deposited this month.
 - Every page shows what is saved at that moment, so reload it to see changes made from the command line.
 

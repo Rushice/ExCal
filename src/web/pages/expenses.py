@@ -6,11 +6,11 @@ from fastapi import APIRouter, Form, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from amount import parse_amount
-from category import CONFIGURABLE_BRACKETS, Category
+from category import Category
 from config import Config
 from errors import AlreadySavedError, ExCalError
 from printing import added_expense_message
-from web.forms import FormToken, new_form_token
+from web.forms import FormToken, category_names, new_form_token
 from web.rendering import error_status, render
 from web.shown_month import ShownMonth, changed_month_context
 from web.tracker import request_tracker
@@ -37,11 +37,11 @@ def add_form_context(
     categories: List[Category], form: NewExpense | None = None
 ) -> Dict[str, Any]:
     """What add_expense.html shows, besides the month. It is a new form unless one is given."""
-    names = {
-        bracket: [category.name for category in categories if category.budget_bracket == bracket]
-        for bracket in CONFIGURABLE_BRACKETS
+    return {
+        "form": form or NewExpense(),
+        "is_new_form": form is None,
+        "categories": category_names(categories),
     }
-    return {"form": form or NewExpense(), "is_new_form": form is None, "categories": names}
 
 
 @router.post("/expenses")

@@ -16,14 +16,7 @@
       <input name="description" value="{{ form.description }}" required>
     </label>
   </div>
-  {% for bracket, names in categories.items() if names %}
-  <fieldset class="choices buttons">
-    <legend>{{ bracket }}</legend>
-    {% for name in names %}
-    <label><input type="radio" name="category" value="{{ name }}" required {%- if name == form.category %} checked{% endif %}> {{ name }}</label>
-    {% endfor %}
-  </fieldset>
-  {% endfor %}
+  {% include "_category_choices.html" %}
   <div class="choices">
     <label><input type="checkbox" name="from_piggy_bank" value="true" {%- if form.from_piggy_bank %} checked{% endif %}> Pay from piggy bank</label>
   </div>

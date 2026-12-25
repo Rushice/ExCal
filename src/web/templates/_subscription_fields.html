@@ -1,0 +1,12 @@
+<div class="fields">
+  <label>Amount
+    <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+  </label>
+  <label>Start date
+    <input type="date" name="date" value="{{ form.date }}" autocomplete="off" required>
+  </label>
+  <label class="wide">Description
+    <input name="description" value="{{ form.description }}" autocomplete="off" required>
+  </label>
+</div>
+{% include "_category_choices.html" %}
