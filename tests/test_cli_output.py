@@ -6,6 +6,8 @@ commands, and the lines after them are everything the command prints. Today is 2
 """
 
 import shlex
+import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -18,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("fixed_now")
 TRANSCRIPTS = {
     "expenses": """\
 $ view
-Creating data folder <app>/data
+Creating database <app>/excal.db
 Warning: No saved data for 2024-03. Skipped because nothing is tracked there.
 
 No expenses recorded yet.
@@ -36,23 +38,23 @@ $ view
 
 ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
-0     2024-03-15   Food                 $12.50      Lunch out
-1     2024-03-01   Bills                $1,200.00   Rent
+1     2024-03-15   Food                 $12.50      Lunch out
+2     2024-03-01   Bills                $1,200.00   Rent
 --------------------------------------------------------------------------------
 Total Expenses: $1,212.50
 $ view -s amount -r
 
 ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
-1     2024-03-01   Bills                $1,200.00   Rent
-0     2024-03-15   Food                 $12.50      Lunch out
+2     2024-03-01   Bills                $1,200.00   Rent
+1     2024-03-15   Food                 $12.50      Lunch out
 --------------------------------------------------------------------------------
 Total Expenses: $1,212.50
 $ view -c Food
 
 ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
-0     2024-03-15   Food                 $12.50      Lunch out
+1     2024-03-15   Food                 $12.50      Lunch out
 --------------------------------------------------------------------------------
 Total Expenses: $12.50
 $ view -c Travel
@@ -61,22 +63,20 @@ No matching expenses.
 $ view -c Nope
 Error: Category Nope does not exist. Use 'categories' to list them
 $ delete 9
-Error: No expense with ID 9 in 2024-03
-$ delete 0 -y 2024
-Error: Choose the month to delete from with -m
-$ delete 0
+Error: No expense with ID 9
+$ delete 1
 ✓ Expense deleted successfully!
 $ view
 
 ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
-0     2024-03-01   Bills                $1,200.00   Rent
+2     2024-03-01   Bills                $1,200.00   Rent
 --------------------------------------------------------------------------------
 Total Expenses: $1,200.00
 """,
     "warnings": """\
 $ add 10 Food jan -d 2024-01-02
-Creating data folder <app>/data
+Creating database <app>/excal.db
 
 ✓ Added $10.00 to Food on 2024-01-02
 $ add 20 Food jun -d 2024-06-02
@@ -95,8 +95,8 @@ Warning: No saved data for 2024-02 to 2024-03. Skipped because nothing is tracke
 
 ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
-0     2024-01-02   Food                 $10.00      jan
-0     2024-06-02   Food                 $20.00      jun
+1     2024-01-02   Food                 $10.00      jan
+2     2024-06-02   Food                 $20.00      jun
 --------------------------------------------------------------------------------
 Total Expenses: $30.00
 $ view --from 2024-01-01 --to 2024-07-31
@@ -105,8 +105,8 @@ Warning: No saved data for 2024-04 to 2024-05, 2024-07. Skipped because it is in
 
 ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
-0     2024-01-02   Food                 $10.00      jan
-0     2024-06-02   Food                 $20.00      jun
+1     2024-01-02   Food                 $10.00      jan
+2     2024-06-02   Food                 $20.00      jun
 --------------------------------------------------------------------------------
 Total Expenses: $30.00
 $ view --from 2024-02-01 -c Fun
@@ -152,7 +152,7 @@ Savings                         $970.00          97.0%     20%  $770.00 above
 """,
     "warnings are shown before a later error": """\
 $ add 10 Food jan -d 2024-01-02
-Creating data folder <app>/data
+Creating database <app>/excal.db
 
 ✓ Added $10.00 to Food on 2024-01-02
 $ salary -a 1000 -m 3
@@ -160,25 +160,25 @@ $ salary -a 1000 -m 3
 $ view -y 2024 -c Nope
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
 Error: Category Nope does not exist. Use 'categories' to list them
-$ corrupt piggybank.json
+$ drop piggy_bank
 $ summary -y 2024
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
 Warning: No salary set for 2024-01. Goals and remaining budget will look worse than they are.
-Error: <app>/data/piggybank.json is corrupt and was left unchanged (list indices must be integers or slices, not str). Repair the file or move it away, then try again.
-$ corrupt 2024-01
+Error: Could not use the database <app>/excal.db: no such table: piggy_bank
+$ drop expenses
 $ view -y 2024
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
-Error: <app>/data/2024-01 is corrupt and was left unchanged ('list' object has no attribute 'get'). Repair the file or move it away, then try again.
+Error: Could not use the database <app>/excal.db: no such table: expenses
 $ view --from 2024-01-01
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
-Error: <app>/data/2024-01 is corrupt and was left unchanged ('list' object has no attribute 'get'). Repair the file or move it away, then try again.
+Error: Could not use the database <app>/excal.db: no such table: expenses
 $ summary -y 2024
 Warning: No saved data for 2024-02. Skipped because nothing is tracked there.
-Error: <app>/data/2024-01 is corrupt and was left unchanged ('list' object has no attribute 'get'). Repair the file or move it away, then try again.
+Error: Could not use the database <app>/excal.db: no such table: expenses
 """,
     "summary against goals": """\
 $ salary
-Creating data folder <app>/data
+Creating database <app>/excal.db
 
 Salary for 2024-03: $0.00
 $ salary -a 4000
@@ -211,11 +211,11 @@ $ view
 
 ID    Date         Category             Amount     Description
 --------------------------------------------------------------------------------
-0     2024-03-15   Bills                $1,500.00   Rent
-1     2024-03-15   Food                 $300.25     Groceries
-2     2024-03-15   Fun                  $1,200.00   Console
-3     2024-03-15   Stocks               $100.00     ETF
-4     2024-03-15   Travel               $2,500.00   Flights (paid from piggy bank)
+1     2024-03-15   Bills                $1,500.00   Rent
+2     2024-03-15   Food                 $300.25     Groceries
+3     2024-03-15   Fun                  $1,200.00   Console
+4     2024-03-15   Stocks               $100.00     ETF
+5     2024-03-15   Travel               $2,500.00   Flights (paid from piggy bank)
 --------------------------------------------------------------------------------
 Total Expenses: $5,600.25
 Budgeted: $3,100.25
@@ -267,7 +267,7 @@ Balance: $1,000.00
 """,
     "summary without a salary": """\
 $ add 30 Food a
-Creating data folder <app>/data
+Creating database <app>/excal.db
 
 ✓ Added $30.00 to Food on 2024-03-15
 $ add 10 Fun b
@@ -294,7 +294,7 @@ No expenses recorded for 2023.
 """,
     "piggy bank": """\
 $ piggybank
-Creating data folder <app>/data
+Creating database <app>/excal.db
 Piggy bank balance: $0.00
 $ piggybank set 2000
 ✓ Piggy bank balance set from $0.00 to $2,000.00
@@ -334,7 +334,7 @@ Balance: $2,300.00
 """,
     "subscriptions": """\
 $ subscriptions
-Creating data folder <app>/data
+Creating database <app>/excal.db
 No subscriptions yet.
 $ subscriptions add 98 Bills Gym 2024-01-31
 ✓ Added subscription Gym: $98.00 in Bills, starting 2024-01-31
@@ -342,23 +342,23 @@ $ subscriptions add 1200.5 fun Music 2023-05-01
 ✓ Added subscription Music: $1,200.50 in Fun, starting 2023-05-01
 $ subscriptions list
 Subscriptions:
-0     2024-01-31   Bills                $98.00      Gym
-1     2023-05-01   Fun                  $1,200.50   Music
-$ subscriptions update 0 50 Food Meals 2024-02-01
+1     2024-01-31   Bills                $98.00      Gym
+2     2023-05-01   Fun                  $1,200.50   Music
+$ subscriptions update 1 50 Food Meals 2024-02-01
 ✓ Updated subscription Meals: $50.00 in Food, starting 2024-02-01
 $ subscriptions update 5 50 Food Meals 2024-02-01
-Error: Subscription with index 5 does not exist.
-$ subscriptions delete 1
+Error: Subscription with ID 5 does not exist.
+$ subscriptions delete 2
 ✓ Deleted subscription Music: $1,200.50 in Fun, starting 2023-05-01
-$ subscriptions delete 1
-Error: Subscription with index 1 does not exist.
+$ subscriptions delete 2
+Error: Subscription with ID 2 does not exist.
 $ subscriptions
 Subscriptions:
-0     2024-02-01   Food                 $50.00      Meals
+1     2024-02-01   Food                 $50.00      Meals
 """,
     "categories": """\
 $ categories
-Creating data folder <app>/data
+Creating database <app>/excal.db
 Categories:
 - Food (needs)
 - Bills (needs)
@@ -370,10 +370,10 @@ Categories:
 
 
 @pytest.fixture
-def replay(tmp_path, monkeypatch, capsys):
+def replay(tmp_path, database, monkeypatch, capsys):
     """Run the commands of a transcript and return the transcript they really produce."""
     (tmp_path / "config.toml").write_text(
-        "dataFolder = 'data'\n[categories]\nneeds = ['Food', 'Bills']\n"
+        "database = 'excal.db'\n[categories]\nneeds = ['Food', 'Bills']\n"
         "wants = ['Fun', 'Travel']\nsavings = ['Stocks']\n"
     )
     monkeypatch.setattr(config, "app_folder", lambda: tmp_path)
@@ -385,8 +385,9 @@ def replay(tmp_path, monkeypatch, capsys):
                 continue
             words = shlex.split(line[2:])
             produced += line + "\n"
-            if words[0] == "corrupt":  # Not a command: breaks a data file
-                (tmp_path / "data" / words[1]).write_text("[]")
+            if words[0] == "drop":  # Not a command: breaks the database
+                with closing(sqlite3.connect(database)) as connection:
+                    connection.execute(f"DROP TABLE {words[1]}")
                 continue
             try:
                 main.main(words)
@@ -401,13 +402,7 @@ def replay(tmp_path, monkeypatch, capsys):
     return run
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(name, marks=pytest.mark.json_files if "$ corrupt " in transcript else ())
-        for name, transcript in TRANSCRIPTS.items()
-    ],
-)
+@pytest.mark.parametrize("name", TRANSCRIPTS)
 def test_output_is_exactly(replay, name):
     assert replay(TRANSCRIPTS[name]) == TRANSCRIPTS[name]
 
@@ -416,14 +411,14 @@ def test_output_is_exactly(replay, name):
     "command",
     [
         "add 5 Food x",
-        "delete 0",
+        "delete 1",
         "salary -a 5",
         "piggybank set 5",
         "piggybank deposit 5",
         "piggybank deposits set 5",
         "subscriptions add 5 Food x 2024-01-01",
-        "subscriptions update 0 5 Food x 2024-01-01",
-        "subscriptions delete 0",
+        "subscriptions update 1 5 Food x 2024-01-01",
+        "subscriptions delete 1",
     ],
 )
 def test_a_failed_save_never_prints_success(replay, break_saves, command):
@@ -432,3 +427,54 @@ def test_a_failed_save_never_prints_success(replay, break_saves, command):
     output = replay(f"$ {command}")
     assert "disk full" in output
     assert "✓" not in output
+
+
+def test_a_new_database_gets_its_folder_and_is_announced_once(replay, tmp_path):
+    folder = tmp_path / "new" / "folder"
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(config_path.read_text().replace("excal.db", "new/folder/my.db"))
+    message = "Creating database <app>/new/folder/my.db"
+    assert message in replay("$ add 5 Food x")
+    assert "Creating" not in replay("$ view")
+    assert [path.name for path in folder.iterdir()] == ["my.db"]
+
+
+def test_a_database_that_cannot_be_created_gives_a_clear_error(replay, tmp_path):
+    config_path = tmp_path / "config.toml"
+    config_path.write_text(config_path.read_text().replace("excal.db", "config.toml/my.db"))
+    assert "Error: Could not create the folder for the database <app>/config.toml/my.db" in (
+        replay("$ view")
+    )
+
+
+@pytest.mark.parametrize("command", ["add 5 Food x", "view", "delete 99", "view -c Nope"])
+def test_the_database_is_closed_after_every_command(replay, tmp_path, command):
+    replay(f"$ {command}")
+    # SQLite removes the files it keeps beside the database when it is closed
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["config.toml", "excal.db"]
+
+
+@pytest.mark.parametrize("option", ["-m 3", "-y 2024"])
+def test_delete_refuses_a_month_or_year(replay, capsys, option):
+    replay("$ add 5 Food kept")
+    with pytest.raises(SystemExit) as error:
+        main.main(["delete", "1", *option.split()])
+    assert error.value.code == 2
+    assert f"unrecognized arguments: {option}" in capsys.readouterr().err
+    assert "kept" in replay("$ view")
+
+
+@pytest.mark.parametrize("command", ["add 1e300 Food x", "piggybank set 1e17", "add 5 Food '\udcff'"])
+def test_values_the_database_cannot_hold_are_refused(replay, command):
+    output = replay(f"$ {command}")
+    assert "Error: " in output
+    assert "✓" not in output
+    assert "No saved data for 2024-03" in replay("$ view")
+
+
+def test_views_work_while_another_program_is_saving(replay, database):
+    replay("$ add 5 Food lunch")
+    with closing(sqlite3.connect(database, isolation_level=None)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        other.execute("DELETE FROM expenses")
+        assert "lunch" in replay("$ view")

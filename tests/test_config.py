@@ -22,15 +22,15 @@ def write_config(tmp_path):
     return write
 
 
-def test_nested_data_folder_is_created_relative_to_the_config(write_config, tmp_path, monkeypatch):
-    path = write_config("dataFolder = 'a/b'\n" + CATEGORIES)
+def test_database_is_relative_to_the_config_and_not_created(write_config, tmp_path, monkeypatch):
+    path = write_config("database = 'a/b.db'\n" + CATEGORIES)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
 
     config = Config(path)
-    assert Path(config.data_folder) == tmp_path / "a" / "b"
-    assert Path(config.data_folder).is_dir()
+    assert config.database == tmp_path / "a" / "b.db"
+    assert not (tmp_path / "a").exists()
     assert [(c.name, c.budget_bracket) for c in config.categories] == [
         ("Food", "needs"),
         ("Travel", "wants"),
@@ -40,17 +40,16 @@ def test_nested_data_folder_is_created_relative_to_the_config(write_config, tmp_
 @pytest.mark.parametrize(
     "text, message",
     [
-        (CATEGORIES, "dataFolder must be set"),
-        ("dataFolder = ''\n", "dataFolder must be set"),
-        ("dataFolder = 5\n", "dataFolder must be set"),
-        ("dataFolder = 'd'\ncategories = ['Food']\n", "must be a \\[categories\\] table"),
-        ("dataFolder = 'd'\n[categories]\nneed = ['Food']\n", "Unknown budget bracket 'need'"),
-        ("dataFolder = 'd'\n[categories]\nneeds = 'Food'\n", "must be a list"),
-        ("dataFolder = 'd'\n[categories]\nneeds = ['Food']\nwants = ['food']\n", "more than once"),
-        ("dataFolder = 'd'\n[categories]\nneeds = ['Food', ' ']\n", "no name"),
-        ("dataFolder = 'd'\n[categories]\n'piggy bank' = ['Japan']\n", "Unknown budget bracket 'piggy bank'"),
-        ("dataFolder = 'config.toml'\n", "Could not create data folder"),
-        ("dataFolder = \n", "Invalid TOML"),
+        (CATEGORIES, "database must be set"),
+        ("database = ''\n", "database must be set"),
+        ("database = 5\n", "database must be set"),
+        ("database = 'd'\ncategories = ['Food']\n", "must be a \\[categories\\] table"),
+        ("database = 'd'\n[categories]\nneed = ['Food']\n", "Unknown budget bracket 'need'"),
+        ("database = 'd'\n[categories]\nneeds = 'Food'\n", "must be a list"),
+        ("database = 'd'\n[categories]\nneeds = ['Food']\nwants = ['food']\n", "more than once"),
+        ("database = 'd'\n[categories]\nneeds = ['Food', ' ']\n", "no name"),
+        ("database = 'd'\n[categories]\n'piggy bank' = ['Japan']\n", "Unknown budget bracket 'piggy bank'"),
+        ("database = \n", "Invalid TOML"),
     ],
 )
 def test_bad_config_gives_a_clear_error(write_config, text, message):
@@ -74,19 +73,19 @@ def test_config_is_found_next_to_the_app_then_in_the_current_folder(write_config
 
     with pytest.raises(ExCalError, match="No config.toml found"):
         Config()
-    write_config("dataFolder = 'd'\n", "cwd")
-    assert Path(Config().data_folder) == cwd / "d"
-    write_config("dataFolder = 'd'\n", "app")
-    assert Path(Config().data_folder) == app / "d"
+    write_config("database = 'd'\n", "cwd")
+    assert Config().database == cwd / "d"
+    write_config("database = 'd'\n", "app")
+    assert Config().database == app / "d"
 
 
 @pytest.mark.parametrize("folder", ["app", "cwd"])
 def test_local_config_is_used_instead_of_the_one_beside_it(
     write_config, config_folders, tmp_path, folder
 ):
-    write_config("dataFolder = 'shared'\n", folder)
-    write_config("dataFolder = 'local'\n", folder, "config.local.toml")
-    assert Path(Config().data_folder) == tmp_path / folder / "local"
+    write_config("database = 'shared'\n", folder)
+    write_config("database = 'local'\n", folder, "config.local.toml")
+    assert Config().database == tmp_path / folder / "local"
 
 
 @pytest.mark.parametrize(
@@ -97,14 +96,14 @@ def test_config_next_to_the_app_is_used_first_whichever_name_it_has(
     write_config, config_folders, app_name, cwd_name
 ):
     app, _ = config_folders
-    write_config("dataFolder = 'd'\n", "app", app_name)
-    write_config("dataFolder = 'd'\n", "cwd", cwd_name)
-    assert Path(Config().data_folder) == app / "d"
+    write_config("database = 'd'\n", "app", app_name)
+    write_config("database = 'd'\n", "cwd", cwd_name)
+    assert Config().database == app / "d"
 
 
 def test_local_config_is_not_merged_with_the_shared_one(write_config, config_folders):
-    write_config("dataFolder = 'd'\n" + CATEGORIES + "[goals]\nneeds = 60\n", "app")
-    write_config("dataFolder = 'd'\n", "app", "config.local.toml")
+    write_config("database = 'd'\n" + CATEGORIES + "[goals]\nneeds = 60\n", "app")
+    write_config("database = 'd'\n", "app", "config.local.toml")
     config = Config()
     assert config.categories == []
     assert config.goals == {"needs": 50, "wants": 30, "savings": 20}
@@ -112,12 +111,12 @@ def test_local_config_is_not_merged_with_the_shared_one(write_config, config_fol
 
 def test_error_names_the_local_config_when_it_is_used(write_config, config_folders):
     app, _ = config_folders
-    write_config("dataFolder = 'd'\n", "app")
+    write_config("database = 'd'\n", "app")
     write_config(CATEGORIES, "app", "config.local.toml")
     with pytest.raises(ExCalError) as error:
         Config()
     assert str(error.value) == (
-        f"dataFolder must be set to a folder path in {app / 'config.local.toml'}"
+        f"database must be set to a file path in {app / 'config.local.toml'}"
     )
 
 
@@ -139,7 +138,7 @@ def test_readme_example_is_a_valid_config(write_config):
     ],
 )
 def test_goals(write_config, text, expected):
-    assert Config(write_config("dataFolder = 'd'\n" + text)).goals == expected
+    assert Config(write_config("database = 'd'\n" + text)).goals == expected
 
 
 @pytest.mark.parametrize(
@@ -156,4 +155,4 @@ def test_goals(write_config, text, expected):
 )
 def test_bad_goals_give_a_clear_error(write_config, text, message):
     with pytest.raises(ExCalError, match=message):
-        Config(write_config("dataFolder = 'd'\n" + text))
+        Config(write_config("database = 'd'\n" + text))

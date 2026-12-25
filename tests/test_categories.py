@@ -65,8 +65,8 @@ def test_typos_are_not_saved(tracker, make_tracker, month_is_saved):
 def test_subscriptions_save_the_full_name(tracker, make_tracker):
     manager = tracker.subscriptions_manager
     manager.add_subscription(5, "bill", "Gym", "2024-01-02")
-    manager.update_subscription(0, 5, "foo", "Meals", "2024-01-02")
-    [saved] = make_tracker().subscriptions_manager.subscriptions
+    manager.update_subscription(1, 5, "foo", "Meals", "2024-01-02")
+    [(_, saved)] = make_tracker().subscriptions_manager.subscriptions
     assert saved.category == "Food"
 
 

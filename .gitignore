@@ -10,7 +10,11 @@ wheels/
 # Virtual environments
 .venv
 
-# DataFiles
+# The database, and the files SQLite keeps beside it
+*.db
+*.db-*
+
+# JSON data from older versions
 expense-data/
 
 # Settings for this machine only

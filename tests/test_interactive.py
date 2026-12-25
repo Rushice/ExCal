@@ -10,7 +10,7 @@ import main
 def repl(tmp_path, monkeypatch, capsys):
     """Type lines into interactive mode and return what it printed to stdout and stderr."""
     (tmp_path / "config.toml").write_text(
-        "dataFolder = 'data'\n[categories]\nneeds = ['Food']\nwants = ['Fun']\n"
+        "database = 'excal.db'\n[categories]\nneeds = ['Food']\nwants = ['Fun']\n"
     )
     monkeypatch.setattr(config, "app_folder", lambda: tmp_path)
 
@@ -44,7 +44,7 @@ def test_commands_share_data(repl):
     out, err = repl(
         'add 12.50 Food "Mom\'s lunch" -d 2024-01-02',
         "add 5 Fun Game -d 2024-01-03",
-        "delete 1 -y 2024 -m 1",
+        "delete 2",
         "view -y 2024 -m 1",
         "exit",
     )
@@ -88,6 +88,12 @@ def test_changes_from_another_window_are_kept(repl):
     assert saved_descriptions(repl) == ["a", "elsewhere", "b"]
 
 
+def test_a_storage_error_does_not_end_the_session(repl, break_saves, database):
+    out, err = repl("view", break_saves, "add 5 Food x", "categories")
+    assert f"Error: Could not use the database {database}: disk full" in err
+    assert "- Food (needs)" in out
+
+
 @pytest.mark.parametrize("last", ["exit", "quit", " exit ", EOFError])
 def test_ways_to_leave(repl, last):
     assert repl("", KeyboardInterrupt, last).err == ""
@@ -114,7 +120,7 @@ def test_help(repl, line, expected):
 
 def test_broken_config_is_reported_before_the_prompt(repl, tmp_path):
     (tmp_path / "config.toml").write_text("")
-    with pytest.raises(ValueError, match="dataFolder must be set"):
+    with pytest.raises(ValueError, match="database must be set"):
         repl("exit")
 
 

@@ -1,6 +1,7 @@
 """Printing the results of commands on the command line."""
 
-from typing import Iterable, List, Literal
+from pathlib import Path
+from typing import Iterable, List, Literal, Tuple
 
 from amount import format_money
 from category import Category
@@ -19,6 +20,10 @@ from results import (
 def print_warnings(warnings: Iterable[str]) -> None:
     for warning in warnings:
         print(f"Warning: {warning}")
+
+
+def print_created_database(path: Path) -> None:
+    print(f"Creating database {path}")
 
 
 # ── expenses ──────────────────────────────────────────────────────────────────
@@ -131,13 +136,13 @@ def _print_piggy_bank_activity(activity: PiggyBankActivity) -> None:
 # ── subscriptions ─────────────────────────────────────────────────────────────
 
 
-def print_subscriptions(subscriptions: List[Expense]) -> None:
+def print_subscriptions(subscriptions: List[Tuple[int, Expense]]) -> None:
     if not subscriptions:
         print("No subscriptions yet.")
         return
     print("Subscriptions:")
-    for i, subscription in enumerate(subscriptions):
-        _print_expense_line(i, subscription)
+    for subscription_id, subscription in subscriptions:
+        _print_expense_line(subscription_id, subscription)
 
 
 def print_subscription_change(

@@ -28,23 +28,6 @@ def test_expenses_and_salary_survive_a_restart(make_tracker):
     assert second.get_salary(JAN) == 4000
 
 
-@pytest.mark.json_files
-@pytest.mark.parametrize(
-    "content",
-    [b"", b'{"salary": 4000, "expenses": [{"amo', b"[]", b'{"expenses": [{"amount": 1}]}', b"\xff"],
-)
-def test_corrupt_month_is_never_overwritten(tracker, data_dir, content):
-    path = data_dir / "2024-01"
-    path.write_bytes(content)
-
-    with pytest.raises(ExCalError, match="corrupt"):
-        tracker.add_expense(5, "Food", "snack", "2024-01-02")
-    with pytest.raises(ExCalError, match="corrupt"):
-        tracker.set_salary(100, "2024", "1")
-
-    assert path.read_bytes() == content
-
-
 def test_failed_save_keeps_old_data(tracker, make_tracker, break_saves):
     tracker.add_expense(5, "Food", "kept", "2024-01-02")
     break_saves()
@@ -52,7 +35,7 @@ def test_failed_save_keeps_old_data(tracker, make_tracker, break_saves):
     with pytest.raises(ExCalError, match="disk full"):
         tracker.add_expense(6, "Food", "lost", "2024-01-03")
     with pytest.raises(ExCalError, match="disk full"):
-        tracker.delete_expense(0, "2024", "1")
+        tracker.delete_expense(1)
     with pytest.raises(ExCalError, match="disk full"):
         tracker.set_salary(100, "2024", "1")
 
@@ -61,27 +44,19 @@ def test_failed_save_keeps_old_data(tracker, make_tracker, break_saves):
         assert run.get_salary(JAN) == 0
 
 
-@pytest.mark.json_files
-def test_failed_save_leaves_no_temporary_file(tracker, data_dir, break_saves):
-    break_saves()
-    with pytest.raises(ExCalError, match="disk full"):
-        tracker.add_expense(6, "Food", "lost", "2024-01-03")
-    assert list(data_dir.iterdir()) == []
-
-
 def test_delete_removes_only_the_chosen_expense(make_tracker):
     tracker = make_tracker()
     add_three(tracker)
-    tracker.delete_expense(1, "2024", "1")
+    tracker.delete_expense(2)
     assert descriptions(make_tracker()) == ["a", "c"]
 
 
-@pytest.mark.parametrize("expense_id", [-1, 3, 99])
+@pytest.mark.parametrize("expense_id", [-1, 0, 4, 10**30])
 def test_delete_rejects_unknown_ids(make_tracker, expense_id):
     tracker = make_tracker()
     add_three(tracker)
-    with pytest.raises(ExCalError, match="No expense with ID"):
-        tracker.delete_expense(expense_id, "2024", "1")
+    with pytest.raises(ExCalError, match=f"^No expense with ID {expense_id}$"):
+        tracker.delete_expense(expense_id)
     assert descriptions(make_tracker()) == ["a", "b", "c"]
 
 
@@ -107,40 +82,6 @@ def test_salary_can_be_zero(make_tracker, month_is_saved):
     assert make_tracker().get_salary(JAN) == 0
 
 
-@pytest.mark.json_files
-@pytest.mark.parametrize(
-    "content, reason",
-    [
-        ('{"salary": "4000", "expenses": []}', "salary must be a number"),
-        ('{"salary": true, "expenses": []}', "salary must be a number"),
-        ('{"expenses": [{"amount": "5", "category": "Food", "description": "x", "date": "2024-01-01"}]}',
-         "amount must be a number"),
-        ('{"expenses": [{"amount": 5, "category": null, "description": "x", "date": "2024-01-01"}]}',
-         "category must be text"),
-        ('{"expenses": [{"amount": 5, "category": "Food", "description": "x", "date": 5}]}',
-         "date must be text"),
-        ('{"expenses": [{"amount": 5, "category": "Food", "description": "x", "date": "2024-01-01", '
-         '"from_piggy_bank": "yes"}]}',
-         "from_piggy_bank must be true or false"),
-    ],
-)
-def test_wrong_types_are_reported_as_corrupt(tracker, data_dir, content, reason):
-    path = data_dir / "2024-01"
-    path.write_text(content)
-    with pytest.raises(ExCalError, match=f"corrupt.*{reason}"):
-        tracker.get_expenses(JAN)
-    with pytest.raises(ExCalError, match="corrupt"):
-        tracker.add_expense(5, "Food", "x", "2024-01-02")
-    assert path.read_text() == content
-
-
-@pytest.mark.json_files
-def test_missing_salary_counts_as_zero(tracker, data_dir):
-    (data_dir / "2024-01").write_text('{"salary": null, "expenses": []}')
-    tracker.set_salary(5, "2024", "1")
-    assert tracker.get_salary(JAN) == 5
-
-
 def test_add_shows_the_date_it_used(tracker, capsys):
     print_added_expense(tracker.add_expense(5, "Food", "x", "2024/1/2"))
     assert "✓ Added $5.00 to Food on 2024-01-02" in capsys.readouterr().out
@@ -149,3 +90,52 @@ def test_add_shows_the_date_it_used(tracker, capsys):
 def test_salary_message_shows_both_amounts_as_money(tracker, capsys):
     print_salary_change(tracker.set_salary(4000, "2024", "1"))
     assert "✓ Salary set from $0.00 to $4,000.00 for 2024-01" in capsys.readouterr().out
+
+
+def view_rows(make_tracker, *period):
+    """The (ID, description) pairs a fresh run lists."""
+    return [(i, e.description) for i, e in make_tracker().view_all_expenses(*period).rows]
+
+
+def test_ids_stay_the_same_and_are_never_reused(make_tracker):
+    add_three(make_tracker())
+    make_tracker().delete_expense(3)
+    make_tracker().delete_expense(1)
+    make_tracker().add_expense(5, "Food", "d", "2024-01-01")
+    assert view_rows(make_tracker, "2024", "1") == [(2, "b"), (4, "d")]
+
+
+def test_view_lists_months_in_order_whenever_their_expenses_were_added(make_tracker):
+    for day, name in [("2024-02-01", "feb"), ("2024-01-09", "jan-1"), ("2024-01-02", "jan-2")]:
+        make_tracker().add_expense(5, "Food", name, day)
+    assert view_rows(make_tracker, "2024") == [(2, "jan-1"), (3, "jan-2"), (1, "feb")]
+
+
+def test_a_month_stays_saved_after_its_last_expense_is_deleted(make_tracker, month_is_saved):
+    make_tracker().add_expense(5, "Food", "only", "2024-01-02")
+    make_tracker().set_salary(4000, "2024", "1")
+    make_tracker().subscriptions_manager.add_subscription(98, "Bills", "Gym", "2023-07-05")
+    make_tracker().delete_expense(1)
+    assert month_is_saved("2024", "1")
+    assert view_rows(make_tracker, "2024", "1") == []
+    assert make_tracker().get_salary(JAN) == 4000
+
+
+def test_open_trackers_see_each_others_changes(make_tracker):
+    first, second = make_tracker(), make_tracker()
+    first.add_expense(5, "Food", "a", "2024-01-02")
+    second.add_expense(5, "Food", "b", "2024-01-02")
+    first.deposit(10, "2024", "1")
+    second.deposit(5, "2024", "1")
+    second.set_salary(100, "2024", "1")
+    for run in (first, second):
+        assert descriptions(run) == ["a", "b"]
+        assert (run.get_deposits(JAN), run.get_salary(JAN), run.piggy_bank.balance) == (15, 100, 15)
+
+
+def test_amounts_are_exact_to_the_cent(make_tracker):
+    for amount in (0.29, 1.1, 1234567890.12):
+        make_tracker().add_expense(amount, "Food", "x", "2024-01-02")
+        make_tracker().deposit(0.1, "2024", "1")
+    assert [e.amount for e in make_tracker().get_expenses(JAN)] == [0.29, 1.1, 1234567890.12]
+    assert make_tracker().piggy_bank.balance == make_tracker().get_deposits(JAN) == 0.3

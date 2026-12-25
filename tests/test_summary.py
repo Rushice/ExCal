@@ -118,17 +118,6 @@ def test_nothing_recorded(summary):
     assert "No expenses recorded for 2024-01." in out
 
 
-@pytest.mark.json_files
-def test_expenses_totalling_zero_do_not_crash(summary, data_dir):
-    # Older versions could save amounts that rounded to zero
-    (data_dir / "2024-01").write_text(
-        '{"salary": 0, "expenses": [{"amount": 0.0, "category": "Food", '
-        '"description": "tiny", "date": "2024-01-02"}]}'
-    )
-    _, rows = summary("2024", "1")
-    assert rows[:2] == [("Needs", "$0.00", "0.0%"), ("  Food", "$0.00", "0.0%")]
-
-
 def test_year_warns_about_months_with_expenses_but_no_salary(tracker, summary):
     tracker.set_salary(4000, "2023", "12")
     for month in (1, 2, 5, 12):

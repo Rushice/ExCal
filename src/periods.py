@@ -36,7 +36,7 @@ def _parse_month(text: Optional[str]) -> int:
 
 
 def month_key(date: datetime) -> str:
-    """The month in the form used for file names and messages, such as 2026-03."""
+    """The month in the form used for saving and messages, such as 2026-03."""
     return date.strftime("%Y-%m")
 
 
@@ -50,7 +50,7 @@ def saved_months_between(start: datetime, end: datetime, saved: Iterable[datetim
     """
     The saved months from start to end, in order.
 
-    A month with no file is skipped: nothing is tracked there, not even its
+    A month that isn't saved is skipped: nothing is tracked there, not even its
     subscriptions, until something is saved in it.
     """
     first = datetime(start.year, start.month, 1)
