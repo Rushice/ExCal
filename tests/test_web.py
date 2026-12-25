@@ -1,0 +1,181 @@
+"""What every page of the web app has in common, and starting the server."""
+
+import logging
+import re
+import sqlite3
+import subprocess
+import sys
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+import config
+import store
+from errors import ExCalError
+
+SRC = Path(__file__).parent.parent / "src"
+
+
+# ── who can use it ────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["localhost", "LOCALHOST:8000", "127.0.0.1", "127.0.0.1:9000", "box.tail1234.ts.net", "a.b.ts.net:443"],
+)
+def test_allowed_hosts(client, host):
+    assert client.get("/", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "evil.example",
+        "evil.example:8000",
+        "localhost.evil.example",
+        "evilts.net",
+        ".ts.net",
+        "box.ts.net.evil.example",
+        "evil.example/.ts.net",
+        "127.0.0.1:x",
+        "192.168.1.5",
+        "",
+    ],
+)
+@pytest.mark.parametrize("address", ["/", "/static/style.css"])
+def test_other_hosts_are_refused(tracker, client, host, address):
+    tracker.add_expense(5, "Food", "secret")
+    response = client.get(address, headers={"Host": host})
+    assert response.status_code == 400
+    assert "opened from this address" in response.text
+    assert "secret" not in response.text
+
+
+def test_a_second_host_is_refused(client):
+    headers = [("Host", "localhost"), ("Host", "evil.example")]
+    assert client.get("/", headers=headers).status_code == 400
+
+
+# ── headers and files ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("address", ["/", "/month/2024-13", "/nowhere"])
+def test_pages_are_never_stored_or_framed(client, address):
+    headers = client.get(address).headers
+    assert headers["cache-control"] == "no-store"
+    assert headers["x-frame-options"] == "DENY"
+    policy = headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in policy and "default-src 'self'" in policy
+
+
+def test_pages_load_everything_from_the_app(tracker, client):
+    tracker.add_expense(5, "Food", "lunch")
+    page = client.get("/").text
+    addresses = re.findall(r"""(?:src|href|action)=["']([^"']*)""", page)
+    assert addresses and all(re.match(r"/(?!/)", address) for address in addresses)
+    files = [address for address in addresses if address.startswith("/static/")]
+    assert files
+    for file in files:
+        response = client.get(file)
+        assert response.status_code == 200
+        # The name that marks a file as SVG looks like an address, but is never loaded
+        assert "//" not in response.text.replace("http://www.w3.org/2000/svg", "")
+
+
+def test_there_are_no_generated_api_pages(client):
+    for address in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(address).status_code == 404
+
+
+# ── when something is wrong ───────────────────────────────────────────────────
+
+
+def test_an_unknown_address_gets_a_readable_page(read_page):
+    assert "There is no page at this address" in read_page("/nowhere", status=404)
+
+
+def test_a_broken_config_gets_a_readable_page(read_page, tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("database = ''")
+    assert f"database must be set to a file path in {path}" in read_page("/", status=500)
+
+
+def test_an_unusable_database_gets_a_readable_page(read_page, database):
+    database.write_text("Dear diary, this is not a database.\n" * 100)
+    assert f"Could not use the database {database}: file is not a database" in (
+        read_page("/", status=500)
+    )
+
+
+def test_a_busy_database_gets_a_readable_page(tracker, read_page, database, monkeypatch):
+    tracker.store.close()
+    monkeypatch.setattr(store, "BUSY_TIMEOUT", 0.05)
+    with closing(sqlite3.connect(database, isolation_level=None)) as other:
+        other.execute("PRAGMA locking_mode = EXCLUSIVE")
+        other.execute("BEGIN EXCLUSIVE")
+        assert f"The database {database} is busy" in read_page("/", status=503)
+    read_page("/")
+
+
+# ── starting the server ───────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def start(make_tracker, tmp_path, monkeypatch):
+    """Start the server, without waiting for requests, and return where it would listen."""
+    import uvicorn
+
+    import serve
+
+    started = []
+    monkeypatch.setattr(config, "app_folder", lambda: tmp_path)
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: started.append(options))
+
+    def run():
+        serve.main()
+        [options] = started
+        return options["host"], options["port"]
+
+    return run
+
+
+def test_the_server_listens_on_this_computer_only(start):
+    assert start() == ("127.0.0.1", 8000)
+
+
+def test_the_port_comes_from_the_config(start, tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("port = 9000\nhost = '0.0.0.0'\n" + path.read_text())
+    assert start() == ("127.0.0.1", 9000)
+
+
+def test_creating_the_database_is_logged_at_startup(start, database, caplog):
+    caplog.set_level(logging.INFO)
+    start()
+    assert database.exists()
+    assert f"Creating database {database}" in caplog.messages
+
+
+@pytest.mark.parametrize("text", ["database = ''", "database = 'config.toml/x.db'"])
+def test_the_server_does_not_start_if_it_cannot_work(start, tmp_path, text):
+    (tmp_path / "config.toml").write_text(text)
+    with pytest.raises(ExCalError):
+        start()
+
+
+def test_the_cli_never_imports_the_web_app(tmp_path):
+    (tmp_path / "config.toml").write_text("database = 'excal.db'\n[categories]\nneeds = ['Food']\n")
+    script = f"""
+import sys
+from pathlib import Path
+sys.path.insert(0, {str(SRC)!r})
+import config, main
+config.app_folder = lambda: Path({str(tmp_path)!r})
+for command in (["add", "5", "Food", "x"], ["view"], ["summary"], ["subscriptions"], ["piggybank"]):
+    main.main(command)
+web = {{"web", "serve", "fastapi", "starlette", "pydantic", "jinja2", "uvicorn"}}
+print("Imported:", sorted(web & {{name.partition(".")[0] for name in sys.modules}}))
+"""
+    run = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True)
+    assert run.stdout.endswith("Imported: []\n")

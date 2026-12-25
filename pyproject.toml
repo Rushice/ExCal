@@ -6,10 +6,23 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = []
 
+[project.optional-dependencies]
+# Only for the web app. The CLI and the released binaries never import these
+web = [
+    "fastapi>=0.168.4",
+    "jinja2>=3.1.6",
+    "uvicorn>=0.58.0",
+]
+
 [dependency-groups]
 dev = [
+    # The web extra's packages, so that a plain "uv run pytest" can run the web tests
+    "fastapi",
+    "jinja2",
+    "uvicorn",
     "pyinstaller>=6.19.0",
     "pytest>=9.2.0",
+    "httpx2>=2.18.2",
 ]
 
 [tool.pytest.ini_options]

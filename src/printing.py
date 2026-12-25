@@ -22,8 +22,12 @@ def print_warnings(warnings: Iterable[str]) -> None:
         print(f"Warning: {warning}")
 
 
+def created_database_message(path: Path) -> str:
+    return f"Creating database {path}"
+
+
 def print_created_database(path: Path) -> None:
-    print(f"Creating database {path}")
+    print(created_database_message(path))
 
 
 # ── expenses ──────────────────────────────────────────────────────────────────

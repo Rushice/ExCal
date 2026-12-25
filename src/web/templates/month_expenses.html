@@ -1,0 +1,73 @@
+{# The part of the month page that depends on what is saved #}
+{% set expenses = view.expenses %}
+<section id="month-expenses">
+  {% with warnings = expenses.warnings %}{% include "_warnings.html" %}{% endwith %}
+
+  <dl class="figures">
+    {% if expenses.rows %}
+    <div class="main"><dt>Total Expenses</dt> <dd>{{ expenses.total | money }}</dd></div>
+    {% if expenses.has_piggy_bank_purchases %}
+    <div><dt>Budgeted</dt> <dd>{{ expenses.budgeted_total | money }}</dd></div>
+    {% endif %}
+    {% endif %}
+    <div><dt>Salary</dt> <dd>{{ view.salary | money }}</dd></div>
+    {% if expenses.deposited %}
+    <div><dt>Piggy-banked</dt> <dd>{{ expenses.deposited | money }}</dd></div>
+    {% endif %}
+  </dl>
+
+  {% if expenses.rows or expenses.filtered %}
+  {# Closed even when in use, so that the list isn't pushed off a phone's screen #}
+  <details class="filter">
+    <summary>
+      {% if expenses.filtered or sort or reverse %}
+      Showing {{ view.chosen_categories | join(", ") or "all categories" }}
+      by {{ sort or "order added" }}{{ ", reversed" if reverse }}
+      {% else %}
+      Filter and sort
+      {% endif %}
+    </summary>
+    <form>
+      <fieldset class="choices">
+        <legend>Categories</legend>
+        {% for name in view.category_choices %}
+        <label><input type="checkbox" name="category" value="{{ name }}" {%- if name in view.chosen_categories %} checked{% endif %}> {{ name }}</label>
+        {% endfor %}
+      </fieldset>
+      <label>Sort by
+        <select name="sort">
+          <option value="">order added</option>
+          {% for key in sort_choices %}
+          <option value="{{ key }}" {%- if key == sort %} selected{% endif %}>{{ key }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="choices">
+        <label><input type="checkbox" name="reverse" value="true" {%- if reverse %} checked{% endif %}> Reverse order</label>
+      </div>
+      <button>Apply</button>
+      <a class="button" href="/month/{{ view.month }}">Clear</a>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if expenses.rows %}
+  {% with rows = expenses.rows %}{% include "_expense_rows.html" %}{% endwith %}
+  {% elif expenses.filtered %}
+  <p>No matching expenses.</p>
+  {% else %}
+  <p>No expenses recorded yet.</p>
+  {% endif %}
+
+  {% if not view.is_saved %}
+  <section class="coming">
+    <h2>{{ view.month | month_name }} isn't saved yet</h2>
+    {% if view.coming_subscriptions %}
+    <p>These subscriptions will be added once something is saved in it:</p>
+    {% with rows = view.coming_subscriptions %}{% include "_expense_rows.html" %}{% endwith %}
+    {% else %}
+    <p>It has no subscriptions to add once something is saved in it.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</section>
