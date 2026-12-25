@@ -1,0 +1,7 @@
+{# The part of the piggy bank page that depends on what is saved #}
+<section id="piggy-bank-figures">
+  <dl class="figures">
+    <div class="main"><dt>Balance</dt> <dd>{{ view.balance | money }}</dd></div>
+    <div><dt>Deposited in {{ view.month | month_name }}</dt> <dd>{{ view.deposited | money }}</dd></div>
+  </dl>
+</section>
