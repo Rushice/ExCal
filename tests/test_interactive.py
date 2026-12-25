@@ -54,6 +54,13 @@ def test_commands_share_data(repl):
     assert saved_descriptions(repl) == ["Mom's lunch"]
 
 
+def test_editing_an_expense(repl):
+    out, err = repl("add 5 Food Lunch -d 2024-01-02", "edit 1", "edit 1 --description \"Mom's lunch\"")
+    assert "✓ Expense updated:\n1     2024-01-02" in out
+    assert err == "Error: Nothing to change. Give a new amount, category, description or date\n"
+    assert saved_descriptions(repl) == ["Mom's lunch"]
+
+
 @pytest.mark.parametrize(
     "line, message",
     [
@@ -113,6 +120,7 @@ def test_ways_to_leave(repl, last):
         ("help", "piggybank"),
         ("help add", "--date"),
         ("help subscriptions add", "start date"),
+        ("help edit", "stays the same"),
         ("help piggybank set", "balance"),
         ("help piggybank deposit", "negative"),
         ("help piggybank deposits set", "difference"),
