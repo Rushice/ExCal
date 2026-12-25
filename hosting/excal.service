@@ -1,0 +1,17 @@
+# Runs the web app. See "Running it at home" in the README.
+[Unit]
+Description=ExCal web app
+# Keep trying, however often it fails
+StartLimitIntervalSec=0
+
+[Service]
+# %h is your home folder
+WorkingDirectory=%h/ExCal
+ExecStart=%h/ExCal/.venv/bin/python src/serve.py
+Restart=always
+RestartSec=10
+# Only you can read the files it creates
+UMask=0077
+
+[Install]
+WantedBy=default.target

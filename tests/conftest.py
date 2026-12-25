@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+import backups
 import config as config_module
 import datetime_parser
 import expense_tracker
@@ -148,7 +149,7 @@ def fixed_now(monkeypatch):
     class FixedDatetime(datetime):
         @classmethod
         def now(cls, tz=None):
-            return cls(2024, 3, 15)
+            return cls(2024, 3, 15, tzinfo=tz)
 
-    for module in (datetime_parser, expense_tracker, periods, reports, store):
+    for module in (backups, datetime_parser, expense_tracker, periods, reports, store):
         monkeypatch.setattr(module, "datetime", FixedDatetime)
