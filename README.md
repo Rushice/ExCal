@@ -14,7 +14,7 @@
 - Put money aside in a piggy bank for a big purchase, and keep a running balance across months
 - All your data in one SQLite database file
 - Interactive mode for running several commands in a row
-- An optional web app for viewing your months, subscriptions and piggy bank in a browser
+- An optional web app for viewing your months, summaries, subscriptions and piggy bank in a browser
 
 ## Installation
 
@@ -129,7 +129,7 @@ excal> exit
 
 ### Web app
 
-The web app shows your months, subscriptions and piggy bank in a browser, from the same database as the command line. It is only for viewing: use the commands above to change anything. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
+The web app shows your months, summaries, subscriptions and piggy bank in a browser, from the same database as the command line. It is only for viewing: use the commands above to change anything. The prebuilt binaries don't include it, so [run ExCal from source](#run-from-source) and add the `web` extra:
 
 ```bash
 uv sync --extra web
@@ -141,6 +141,7 @@ Then open <http://localhost:8000> on the same computer. Press Ctrl+C in the term
 - It opens on the current month, with its expenses, totals, salary and deposits. Use the arrows or the month box to see another month.
 - **Filter and sort** does what `view -c`, `-s` and `-r` do. The choices are kept in the address, so you can bookmark them.
 - A month that isn't saved shows the subscriptions that will be added to it. Looking at a month never saves it.
+- **Summary** shows what `excal summary` does, for a month or a whole year. Each month's page links to its summary, and a month's summary links to its year. Looking at a summary never saves a month either.
 - **Subscriptions** lists every subscription with its start date, as `subscriptions` does.
 - **Piggy bank** shows the balance, as `piggybank` does, and what you have deposited this month.
 - Every page shows what is saved at that moment, so reload it to see changes made from the command line.

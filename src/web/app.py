@@ -7,11 +7,12 @@ from starlette.exceptions import HTTPException
 
 from errors import ConfigError, DatabaseBusyError, DatabaseError, ExCalError
 from web.access import AccessRules
-from web.pages import month, piggy_bank, subscriptions
+from web.pages import month, piggy_bank, subscriptions, summary
 from web.rendering import render
 
 ROUTERS = [
     month.router,
+    summary.router,
     subscriptions.router,
     piggy_bank.router,
 ]

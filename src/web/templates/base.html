@@ -15,6 +15,7 @@
     {% set active_page = active_page | default("") %}
     <nav class="pages" aria-label="Pages">
       <a href="/" {% if active_page == "month" %}aria-current="page"{% endif %}>Month</a>
+      <a href="/summary" {% if active_page == "summary" %}aria-current="page"{% endif %}>Summary</a>
       <a href="/subscriptions" {% if active_page == "subscriptions" %}aria-current="page"{% endif %}>Subscriptions</a>
       <a href="/piggybank" {% if active_page == "piggy_bank" %}aria-current="page"{% endif %}>Piggy bank</a>
     </nav>

@@ -131,6 +131,22 @@ button { border-color: var(--accent); background: var(--accent); color: var(--on
 .rows .category { grid-area: category; color: var(--muted); }
 .tag { display: inline-block; padding: 0 0.5rem; border: 1px solid var(--accent); border-radius: 1rem; color: var(--accent); font-size: 0.8rem; }
 
+.links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* ── the summary's breakdown ── */
+
+.breakdown { width: 100%; border: 1px solid var(--line); border-radius: 0.6rem; border-spacing: 0; background: var(--surface); }
+.breakdown th { font-weight: normal; text-align: left; }
+.breakdown td, .breakdown th:not(:first-child) { text-align: right; }
+.breakdown td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.breakdown th, .breakdown td { padding: 0.35rem 0.4rem; vertical-align: top; }
+.breakdown tr > :first-child { padding-left: 0.8rem; }
+.breakdown tr > :last-child { padding-right: 0.8rem; }
+.breakdown thead th { color: var(--muted); font-size: 0.875rem; overflow-wrap: normal; vertical-align: bottom; }
+.breakdown tbody tr:not(.bracket) > :first-child { padding-left: 1.6rem; }
+.breakdown .bracket > * { padding-top: 0.65rem; border-top: 1px solid var(--line); font-weight: 600; }
+.breakdown .goal { display: block; color: var(--muted); font-size: 0.875rem; font-weight: normal; }
+
 /* ── laptops ── */
 
 @media (min-width: 48rem) {
