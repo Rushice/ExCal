@@ -1,8 +1,10 @@
 """Databases that ExCal can't use, and ones it shares with another program."""
 
+import shutil
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from pathlib import Path
 from threading import Barrier, Timer
 
 import pytest
@@ -87,16 +89,23 @@ def another_programs_wal_database_with_a_broken_header(path):
     path.write_bytes(b"Broken" + path.read_bytes()[6:])
 
 
-def another_programs_database_at_the_same_version(path):
+def another_programs_database_at_version_1(path):
     another_programs_database(path)
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA user_version = 1")
 
 
+def another_programs_database_at_version_2(path):
+    """One with only the tables that ExCal had at version 1."""
+    shutil.copyfile(Path(__file__).with_name("version_1.sqlite"), path)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("PRAGMA user_version = 2")
+
+
 def newer_database(path):
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("CREATE TABLE months (month TEXT)")
-        connection.execute("PRAGMA user_version = 2")
+        connection.execute("PRAGMA user_version = 3")
 
 
 def newer_half_saved_database(path):
@@ -115,7 +124,8 @@ def newer_half_saved_database(path):
         (another_programs_wal_database, "belongs to another program"),
         (another_programs_unfinished_wal_database, "belongs to another program"),
         (another_programs_half_saved_database, "belongs to another program"),
-        (another_programs_database_at_the_same_version, "belongs to another program"),
+        (another_programs_database_at_version_1, "belongs to another program"),
+        (another_programs_database_at_version_2, "belongs to another program"),
         (newer_database, "newer version of ExCal"),
         (newer_half_saved_database, "newer version of ExCal"),
     ],
@@ -296,3 +306,157 @@ def test_programs_creating_the_same_database_at_once_share_it(
         assert capsys.readouterr().out.count("Creating database") == 1
         main.main(["view", "-y", "2024", "-m", "1"])
         assert capsys.readouterr().out.count("from ") == programs
+
+
+# ── upgrades ──────────────────────────────────────────────────────────────────
+
+
+def assert_has_version_1_data(tracker):
+    january, february = (tracker.view_all_expenses("2024", month) for month in ("1", "2"))
+    assert [(e.id, e.date, e.amount, e.description, e.from_piggy_bank) for e in january.rows] == [
+        (1, "2024-01-02", 12.34, "lunch", False),
+        (2, "2024-01-03", 40, "party", True),
+    ]
+    assert [(e.id, e.amount, e.description) for e in february.rows] == [(3, 30, "Phone")]
+    assert (january.deposited, february.deposited) == (100, 0)
+    assert tracker.view_salary("2024", "1").amount == 4000
+    assert tracker.view_salary("2024", "2").amount == 4100
+    subscriptions = tracker.subscriptions_manager.subscriptions
+    assert [(s.id, s.amount, s.description, s.date) for s in subscriptions] == [
+        (1, 30, "Phone", "2024-02-01")
+    ]
+    assert tracker.piggy_bank.balance == 75.5
+
+
+def copies(database):
+    """The copies made by upgrades, with any files left beside them."""
+    return sorted(database.parent.glob("*-v*"))
+
+
+def version(path):
+    with closing(sqlite3.connect(path)) as connection:
+        return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def test_an_older_database_is_upgraded_and_keeps_everything(make_tracker, version_1_database):
+    assert_has_version_1_data(make_tracker())
+    assert version(version_1_database) == 2
+    tracker = make_tracker()
+    assert_has_version_1_data(tracker)
+    # The highest IDs were deleted, and still aren't used again
+    tracker.add_expense(5, "Food", "new", "2024-01-04")
+    assert [e.id for e in tracker.view_all_expenses("2024", "1").rows] == [1, 2, 5]
+    tracker.subscriptions_manager.add_subscription(5, "Food", "new", "2024-01-01")
+    assert [s.id for s in tracker.subscriptions_manager.subscriptions] == [1, 3]
+
+
+def test_a_new_database_is_at_the_latest_version_and_has_no_copy(make_tracker, database):
+    make_tracker()
+    assert version(database) == 2
+    make_tracker()
+    assert not copies(database)
+
+
+def test_an_upgrade_first_copies_the_database(make_tracker, version_1_database, fixed_now):
+    store = make_tracker().store
+    [copy] = copies(version_1_database)
+    assert copy == store.backup == version_1_database.with_name("excal-v1-2024-03-15.db")
+    assert not store.created
+    assert version(copy) == 1
+    # Going back to it works
+    store.close()
+    copy.replace(version_1_database)
+    assert_has_version_1_data(make_tracker())
+
+
+def test_the_copy_never_replaces_a_file(make_tracker, version_1_database, fixed_now):
+    first, second, third = (
+        version_1_database.with_name(f"excal-v1-2024-03-15{suffix}.db") for suffix in ("", "-2", "-3")
+    )
+    first.write_text("Mine")
+    second.with_name(f"{second.name}-journal").write_text("Left behind")
+    assert make_tracker().store.backup == third
+    assert first.read_text() == "Mine"
+    assert second.with_name(f"{second.name}-journal").read_text() == "Left behind"
+    assert not second.exists()
+
+
+def test_the_copy_has_changes_that_a_crash_left_in_the_wal_file(make_tracker, version_1_database):
+    with closing(sqlite3.connect(version_1_database)) as connection:
+        connection.execute("UPDATE expenses SET description = 'late lunch' WHERE id = 1")
+        connection.commit()
+        left_behind = files(version_1_database)
+    assert b"late lunch" not in left_behind[version_1_database]
+    restore(left_behind)
+    tracker = make_tracker()
+    assert descriptions(tracker) == ["late lunch", "party"]
+    tracker.store.close()
+    tracker.store.backup.replace(version_1_database)
+    assert descriptions(make_tracker()) == ["late lunch", "party"]
+
+
+def test_an_older_database_left_half_saved_by_a_crash_is_upgraded(make_tracker, version_1_database):
+    stop_partway_through_saving(version_1_database)
+    assert_has_version_1_data(make_tracker())
+    assert version(version_1_database) == 2
+
+
+def test_only_the_owner_can_read_the_copy_of_a_private_database(make_tracker, version_1_database):
+    version_1_database.chmod(0o600)
+    assert make_tracker().store.backup.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_database_that_cannot_be_copied_is_not_upgraded(make_tracker, version_1_database):
+    # Another program has it open, so SQLite doesn't need to add any files itself
+    with closing(sqlite3.connect(version_1_database)) as connection:
+        connection.execute("SELECT * FROM months").fetchall()
+        folder = version_1_database.parent
+        folder.chmod(0o555)
+        try:
+            with pytest.raises(ExCalError, match="Could not copy .*not upgraded.*Permission denied"):
+                make_tracker()
+        finally:
+            folder.chmod(0o755)
+    assert version(version_1_database) == 1
+    assert_has_version_1_data(make_tracker())
+
+
+def test_a_failed_step_undoes_the_whole_upgrade(make_tracker, version_1_database, monkeypatch):
+    with monkeypatch.context() as patch:
+        # This step needs the one before it, so it also shows that they run in order
+        patch.setattr(store, "STEPS", (*store.STEPS, (
+            "ALTER TABLE used_form_tokens ADD COLUMN page TEXT",
+            "DELETE FROM expenses",
+            "INSERT INTO nowhere VALUES (1)",
+        )))
+        patch.setattr(store, "SCHEMA_VERSION", 3)
+        with pytest.raises(ExCalError, match="Could not upgrade .*no such table: nowhere") as error:
+            make_tracker()
+        assert str(version_1_database) in str(error.value)
+    assert version(version_1_database) == 1
+    assert not copies(version_1_database)
+    assert_has_version_1_data(make_tracker())
+
+
+def test_programs_opening_an_older_database_at_once_upgrade_it_once(
+    make_tracker, version_1_database, monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setattr(config, "app_folder", lambda: tmp_path)
+    original = version_1_database.read_bytes()
+    programs = 8
+    for _ in range(5):
+        for path in [version_1_database, *copies(version_1_database)]:
+            path.unlink()
+        version_1_database.write_bytes(original)
+        start = Barrier(programs)
+
+        def run(number):
+            start.wait()
+            main.main(["add", "1", "Food", f"from {number}", "-d", "2024-03-02"])
+
+        with ThreadPoolExecutor(programs) as pool:
+            list(pool.map(run, range(programs)))
+        assert capsys.readouterr().out.count("Upgraded") == 1
+        assert len(copies(version_1_database)) == 1
+        # March also gets the subscription
+        assert len(make_tracker().view_all_expenses("2024", "3").rows) == programs + 1

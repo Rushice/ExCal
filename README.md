@@ -164,7 +164,30 @@ Expenses, salaries, deposits, subscriptions and the piggy bank balance are all k
 
 Several programs can use the database at once, such as two ExCal windows. Each sees what the others have saved, and a view or summary never mixes data from before and after a save. If another program is saving, ExCal waits up to 5 seconds, then shows an error saying that the database is busy and nothing was saved.
 
+### Upgrades
+
+When a new version of ExCal needs a change to the database, it makes the change the next time it opens it, and all your data is kept. It first copies the database, and tells you where the copy is:
+
+```
+Upgraded the database /path/to/excal.db. A copy from before the upgrade is at /path/to/excal-v1-2026-03-15.db
+```
+
+The copy is in the same folder, named with the old database version and the date. It never replaces an existing file, and ExCal never deletes it, so delete it yourself once you no longer need it. If the copy or the upgrade fails, ExCal shows an error saying why and leaves the database at its old version with all its data.
+
+Older versions of ExCal refuse an upgraded database. To go back to the copy:
+
+1. Close every program using the database.
+2. Move the database out of the folder, along with any files with the same name ending in `-wal` and `-shm`. Leaving an old `-wal` file there could damage the restored data.
+3. Rename the copy to the database's name, such as `excal.db`.
+4. Run the older version of ExCal. A newer one would upgrade the database again.
+
+The copy doesn't have anything you saved after the upgrade.
+
+### Files ExCal can't use
+
 ExCal refuses a file that isn't a SQLite database, a database that belongs to another program, and one from a newer version of ExCal. It shows an error naming the file and leaves it unchanged.
+
+### Other files
 
 While ExCal is running, SQLite may keep extra files beside the database, ending in `-wal` and `-shm`. They are part of your data, so copy the database only when ExCal isn't running. If a save fails, ExCal shows an error and your data stays as it was.
 

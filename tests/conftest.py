@@ -1,6 +1,8 @@
+import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -8,6 +10,7 @@ import datetime_parser
 import expense_tracker
 import periods
 import reports
+import store
 from category_manager import CategoryManager
 from config import Config
 from expense_tracker import ExpenseTracker
@@ -19,6 +22,18 @@ from subscriptions_manager import SubscriptionsManager
 def database(tmp_path):
     """Where the tests' configs keep the database. Nothing is there yet."""
     return tmp_path / "excal.db"
+
+
+@pytest.fixture
+def version_1_database(database):
+    """
+    Put a database there that ExCal made when its tables were at version 1.
+
+    January 2024 has a salary, deposits, expense 1 and piggy bank purchase 2. February has
+    a salary and expense 3, added by subscription 1. Expense 4 and subscription 2 were deleted.
+    """
+    shutil.copyfile(Path(__file__).with_name("version_1.sqlite"), database)
+    return database
 
 
 @pytest.fixture
@@ -85,5 +100,5 @@ def fixed_now(monkeypatch):
         def now(cls, tz=None):
             return cls(2024, 3, 15)
 
-    for module in (datetime_parser, expense_tracker, periods, reports):
+    for module in (datetime_parser, expense_tracker, periods, reports, store):
         monkeypatch.setattr(module, "datetime", FixedDatetime)
